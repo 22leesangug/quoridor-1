@@ -1,6 +1,7 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using QuoridorAI;
 
 public class PlayerMovement : MonoBehaviour
 {
@@ -177,6 +178,15 @@ public class PlayerMovement : MonoBehaviour
             yield break;
         }
 
+        // 🤖 강화학습 모델이 연결되어 있으면 그 모델로 수를 고른다 (없으면 아래 기존 AI 사용)
+        QuoridorRLBrain rlBrain = GetComponent<QuoridorRLBrain>();
+        if (rlBrain != null && rlBrain.enabled && rlBrain.HasModel)
+        {
+            yield return StartCoroutine(AI_RLTurn(rlBrain));
+            isAIThinking = false;
+            yield break;
+        }
+
         // 1. 상태 평가: 나와 상대방의 거리 계산
         PlayerMovement opponent = FindOpponent();
         int oppDist = GetBFSPathDistance(opponent.transform.position, opponent.playerNumber);
@@ -232,6 +242,100 @@ public class PlayerMovement : MonoBehaviour
         }
 
         isAIThinking = false;
+    }
+
+    // =========================================================
+    // 🧠 강화학습(ML-Agents) AI 연동
+    // =========================================================
+    const float WallPlacementY = 0.5f; // 재고 벽과 같은 높이
+
+    IEnumerator AI_RLTurn(QuoridorRLBrain brain)
+    {
+        PlayerMovement opponent = FindOpponent();
+        QuoridorBoard board = BuildBoardFromScene(opponent);
+        int me = playerNumber - 1;
+
+        int action = -1;
+        yield return brain.Decide(board, me, a => action = a);
+
+        // 생각하는 동안 게임이 끝났거나(항복/시간초과) 차례가 바뀌었으면 아무것도 하지 않는다
+        if (GameManager.Instance.isTimeOver || !IsMyTurnNow()) yield break;
+
+        if (ExecuteBoardAction(board, me, action)) yield break;
+
+        // 모델이 고른 수를 실제 씬에서 둘 수 없으면 최단 경로 이동으로 대체
+        if (ExecuteBoardAction(board, me, board.GetGreedyPawnAction(me))) yield break;
+
+        GameManager.Instance.SwitchTurn(); // 움직일 곳이 없으면 턴 넘기기
+    }
+
+    bool IsMyTurnNow()
+    {
+        var turn = GameManager.Instance.currentTurn;
+        return (playerNumber == 1 && turn == GameManager.TurnState.Player1) ||
+               (playerNumber == 2 && turn == GameManager.TurnState.Player2);
+    }
+
+    // 현재 씬(말 위치, 설치된 벽, 남은 벽 수)을 QuoridorBoard 로 변환한다
+    QuoridorBoard BuildBoardFromScene(PlayerMovement opponent)
+    {
+        QuoridorBoard board = new QuoridorBoard();
+        board.ClearWalls();
+
+        PlayerMovement p1 = (playerNumber == 1) ? this : opponent;
+        PlayerMovement p2 = (playerNumber == 2) ? this : opponent;
+
+        board.SetPawn(0, QuoridorBoard.WorldToCell(p1.targetPosition.x), QuoridorBoard.WorldToCell(p1.targetPosition.z));
+        board.SetPawn(1, QuoridorBoard.WorldToCell(p2.targetPosition.x), QuoridorBoard.WorldToCell(p2.targetPosition.z));
+        board.wallsLeft[0] = p1.remainingWalls;
+        board.wallsLeft[1] = p2.remainingWalls;
+
+        foreach (Transform wall in QuoridorWallRegistry.GetWalls())
+        {
+            // 벽 프리팹의 긴 축은 로컬 Y → 월드 X 방향이면 가로벽, Z 방향이면 세로벽
+            Vector3 longAxis = wall.up;
+            bool horizontal = Mathf.Abs(longAxis.x) > Mathf.Abs(longAxis.z);
+            int wx = QuoridorBoard.WorldToWallIndex(wall.position.x);
+            int wy = QuoridorBoard.WorldToWallIndex(wall.position.z);
+            board.AddWallUnchecked(horizontal, wx, wy);
+        }
+        return board;
+    }
+
+    // QuoridorBoard 의 행동 번호를 실제 게임 동작으로 실행한다. 성공하면 true (턴도 넘어감)
+    bool ExecuteBoardAction(QuoridorBoard board, int me, int action)
+    {
+        if (action < 0) return false;
+
+        if (QuoridorBoard.IsPawnAction(action))
+        {
+            if (!board.TryGetPawnTarget(me, action, out int tx, out int ty)) return false;
+
+            targetPosition = new Vector3(QuoridorBoard.CellToWorld(tx), transform.position.y, QuoridorBoard.CellToWorld(ty));
+            CheckWinCondition();
+            if (!GameManager.Instance.isTimeOver) GameManager.Instance.SwitchTurn();
+            return true;
+        }
+
+        // 벽 설치
+        if (remainingWalls <= 0 || ghostWall == null) return false;
+
+        QuoridorBoard.DecodeWall(action, out bool horizontal, out int wx, out int wy);
+        isWallMode = true;
+        ghostWall.SetActive(true);
+        ghostWall.transform.position = new Vector3(QuoridorBoard.WallIndexToWorld(wx), WallPlacementY, QuoridorBoard.WallIndexToWorld(wy));
+        ghostWall.transform.rotation = horizontal ? Quaternion.Euler(90, 90, 0) : Quaternion.Euler(90, 0, 0);
+
+        if (IsValidPosition() && !DoesWallBlockPath())
+        {
+            int before = remainingWalls;
+            PlaceWall(); // 성공 시 PlaceWall 내부에서 턴 종료됨
+            if (remainingWalls < before) return true;
+        }
+
+        ghostWall.SetActive(false);
+        isWallMode = false;
+        return false;
     }
 
     // Minimax를 이용한 최적 이동 방향 찾기 (Depth 1~2 수준의 탐욕 알고리즘)
@@ -612,7 +716,10 @@ public class PlayerMovement : MonoBehaviour
                 PlayerMovement otherPlayer = hit.collider.GetComponent<PlayerMovement>();
                 if (otherPlayer == null) continue;
 
-                if (Physics.Raycast(otherPlayer.transform.position, neighborDir, moveDistance, obstacleLayer))
+                // 상대 뒤가 벽이거나 보드 끝이면 대각선 이동 허용 (표준 쿼리도 규칙)
+                bool blockedBehind = Physics.Raycast(otherPlayer.transform.position, neighborDir, moveDistance, obstacleLayer)
+                    || !IsValidMapPosition(otherPlayer.transform.position + neighborDir * moveDistance);
+                if (blockedBehind)
                 {
                     if (!Physics.Raycast(otherPlayer.transform.position, inputDir, moveDistance, obstacleLayer))
                     {
@@ -742,6 +849,7 @@ public class PlayerMovement : MonoBehaviour
             if (DoesWallBlockPath()) return;
 
             GameObject newWall = Instantiate(wallPrefab, ghostWall.transform.position, ghostWall.transform.rotation);
+            QuoridorWallRegistry.Register(newWall.transform); // AI가 보드 상태를 읽을 때 사용
             int layerId = LayerMask.NameToLayer("Wall");
             if (layerId != -1)
             {

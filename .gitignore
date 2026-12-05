@@ -65,3 +65,12 @@ desktop.ini
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# ML-Agents training
+/venv-mlagents/
+/results/
+/ml-agents/results/
+
+# Linux training build (generated, large)
+/quoridor_train/
+/quoridor_train.zip

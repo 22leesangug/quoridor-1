@@ -1,0 +1,86 @@
+# 쿼리도 강화학습 AI (Unity ML-Agents) 가이드
+
+## 구성
+
+| 파일 | 역할 |
+|---|---|
+| `Assets/script/AI/QuoridorBoard.cs` | 물리 없이 동작하는 쿼리도 규칙 엔진 (말 이동·점프·대각선, 벽 겹침/교차, BFS 최단거리, 합법 수 계산) |
+| `Assets/script/AI/QuoridorAgent.cs` | ML-Agents 에이전트 (관측 438개, 행동 140가지 + Action Mask) |
+| `Assets/script/AI/QuoridorTrainingManager.cs` / `QuoridorTrainingEnv.cs` | 셀프플레이 학습 환경 (보드 여러 판을 동시에 실행) |
+| `Assets/script/AI/QuoridorRLBrain.cs` | 실제 게임(PVE)에서 학습된 모델(.onnx)로 수를 고름 |
+| `Assets/script/AI/Editor/QuoridorRLMenu.cs` | 상단 메뉴 `Quoridor` (학습 씬 생성, Player 2에 브레인 추가) |
+| `ml-agents/quoridor_selfplay.yaml` | PPO + Self-Play 학습 설정 |
+
+버전: Unity 2022.3 + `com.unity.ml-agents 3.0.0-exp.1` + Python `mlagents 1.0.0` (Release 21)
+
+## 1. Unity 패키지
+
+`Packages/manifest.json` 에 `com.unity.ml-agents: 3.0.0-exp.1` 을 추가해 두었습니다. Unity로 돌아가면 자동으로 설치됩니다 (Sentis 도 같이 설치됨). Console 에 빨간 에러가 없는지 확인하세요.
+
+## 2. Python 환경 (한 번만)
+
+1. **Python 3.10.x (64-bit)** 설치. 3.11 이상은 안 됩니다. 설치할 때 "Add python.exe to PATH" 체크.
+2. 프로젝트 폴더(`quoridor`)에서 PowerShell 또는 Git Bash:
+
+```bash
+py -3.10 -m venv venv-mlagents
+# PowerShell:  .\venv-mlagents\Scripts\Activate.ps1
+# Git Bash:    source venv-mlagents/Scripts/activate
+python -m pip install --upgrade pip
+pip install torch~=1.13.1 -f https://download.pytorch.org/whl/torch_stable.html
+pip install mlagents==1.0.0
+mlagents-learn --help      # 도움말이 나오면 성공
+```
+
+> `venv-mlagents/` 와 `results/` 는 용량이 크므로 `.gitignore` 에 추가하세요.
+
+## 3. 학습 씬 만들기
+
+Unity 상단 메뉴 **Quoridor > Create RL Training Scene** → `Assets/Scenes/QuoridorTraining.unity` 가 생성됩니다.
+`QuoridorTraining` 오브젝트의 Inspector 에서 동시 판 수(`environmentCount`, 기본 32)와 보조 보상(`shapingScale`)을 조절할 수 있습니다.
+
+## 4. 학습 실행
+
+```bash
+mlagents-learn ml-agents/quoridor_selfplay.yaml --run-id=quoridor_v1
+```
+
+"Start training by pressing the Play button in the Unity Editor" 가 나오면 **QuoridorTraining 씬에서 Play**.
+
+- 중단: 터미널에서 `Ctrl + C` (그 시점까지의 모델이 저장됨)
+- 이어서 학습: 같은 명령 뒤에 `--resume`
+- 그래프 보기: 다른 터미널에서 `tensorboard --logdir results` → 브라우저에서 http://localhost:6006
+  - `Self-play/ELO` 가 꾸준히 오르면 잘 배우고 있는 것
+- 더 빠르게: 학습 씬만 넣고 Windows 로 빌드한 뒤
+  `mlagents-learn ml-agents/quoridor_selfplay.yaml --run-id=quoridor_v1 --env=Build/Quoridor.exe --no-graphics --num-envs=4`
+
+CPU 기준으로 수백만 스텝(수 시간~하루)은 돌려야 쓸 만한 수준이 됩니다. 처음엔 100만 스텝 정도로 동작만 확인해 보세요.
+
+## 5. 게임에 모델 연결
+
+1. 학습 결과: `results/quoridor_v1/Quoridor.onnx` (최종), `results/quoridor_v1/Quoridor/Quoridor-XXXXXX.onnx` (중간 체크포인트)
+2. `.onnx` 파일을 `Assets/AIModels/` 같은 폴더로 복사
+3. 게임 씬(SampleScene)을 열고 메뉴 **Quoridor > Add RL Brain To Player 2**
+4. Player 2 의 `QuoridorRLBrain` 에 모델 연결 후 씬 저장
+   - `Hard Model`: 최종 모델 (항상 가장 좋은 수)
+   - `Normal Model`: 최종 모델 또는 중간 체크포인트 (확률적으로 수 선택)
+   - `Beginner Model`: 초반 체크포인트 (+ 30% 무작위 수)
+   - 하나만 넣어도 나머지 난이도에서 그 모델을 같이 씁니다.
+
+모델을 하나도 넣지 않으면 기존 AI(BFS + 탐욕)가 그대로 동작합니다.
+
+## 6. 설계 요약 (보고서용)
+
+- **알고리즘**: PPO (Proximal Policy Optimization) + Self-Play. 두 에이전트(Team 0/1)가 같은 정책을 공유하며, 과거 버전의 자기 자신과 대국하면서 학습 (ELO 로 실력 추적)
+- **관측 (438)**: 내 위치/상대 위치 one-hot(81×2), 가로·세로 벽 중심(64×2), 막힌 칸 경계(72×2), 남은 벽 수 2개, 양쪽 BFS 최단거리 2개
+  - 항상 "내가 아래에서 위로 간다"는 시점으로 보드를 180도 회전해서 보여 주므로, 하나의 정책이 선공/후공 모두 둘 수 있음
+- **행동 (140)**: 말 이동 12가지(한 칸 4, 직선 점프 4, 대각선 4) + 가로벽 64 + 세로벽 64
+  - 규칙상 불가능한 수(벽 겹침·교차, 상대 길을 완전히 막는 벽, 벽 없음)는 **Action Masking** 으로 아예 선택하지 못하게 함
+- **보상**: 승리 +1, 패배 -1, 200수 초과 시 무승부(중단). 보조 보상으로 매 수마다 `0.01 × Δ(상대 최단거리 − 내 최단거리)`
+- **난이도**: Hard = 결정적(argmax) 추론, Normal = 확률적 샘플링, Beginner = 30% 무작위 + 확률적 샘플링 (난이도별로 다른 체크포인트 사용 가능)
+
+## 문제 해결
+
+- `mlagents-learn` 이 Unity 와 연결 안 됨: 터미널 메시지가 나온 뒤 60초 안에 Play 를 눌러야 합니다. 방화벽이 5004 포트를 막는지 확인.
+- `pip install mlagents` 에서 numpy/protobuf 오류: 가상환경이 Python 3.10 인지 확인 (`python --version`).
+- 게임에서 "모델 결정 시간 초과" 경고: 모델의 관측/행동 크기가 코드와 다를 때 납니다. 코드(`QuoridorBoard.ObservationSize`, `ActionCount`)를 바꿨다면 다시 학습해야 합니다.
