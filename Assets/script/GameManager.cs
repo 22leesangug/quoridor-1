@@ -59,6 +59,7 @@ public class GameManager : MonoBehaviour
             Instance = this;
             Time.timeScale = 1f; // reset in case the previous game was left paused
             if (GetComponent<GameMenuUI>() == null) gameObject.AddComponent<GameMenuUI>();
+            GameInput.UseKeyboard(); // PlayerMovement reads keys only through this input source
         }
         else
         {
@@ -69,6 +70,17 @@ public class GameManager : MonoBehaviour
     void Start()
     {
         InitializeGame();
+    }
+
+    // Unfinished games are saved too (leaving the scene or closing the app)
+    void OnApplicationQuit()
+    {
+        ReplayRecorder.SaveAndClose();
+    }
+
+    void OnDestroy()
+    {
+        if (Instance == this) ReplayRecorder.SaveAndClose();
     }
 
     void Update()
@@ -94,12 +106,16 @@ public class GameManager : MonoBehaviour
         isTimeOver = false;
 
         // 선공 결정 (임시로 Player1 선공)
-        currentTurn = (GameSettings.FirstPlayer == 2) ? TurnState.Player2 : TurnState.Player1;
+        int firstPlayer = GameSettings.FirstPlayer;
+        currentTurn = (firstPlayer == 2) ? TurnState.Player2 : TurnState.Player1;
 
         // 화면 분할 설정 적용
         SetupCameras();
 
         Debug.Log($"Game Started! Mode: {gameMode}");
+
+        // start recording the action log of this game
+        ReplayRecorder.StartNew(this, firstPlayer);
 
         UpdateMessage(currentTurn == TurnState.Player1 ? "Player 1의 차례입니다." : "Player 2의 차례입니다.");
     }
@@ -165,6 +181,8 @@ public class GameManager : MonoBehaviour
     {
         if (isGameEnded) return;
 
+        ReplayRecorder.OnTurnEnded(); // close the current turn in the action log
+
         if (currentTurn == TurnState.Player1)
         {
             currentTurn = TurnState.Player2;
@@ -187,6 +205,7 @@ public class GameManager : MonoBehaviour
 
         // save the result for the Game Record screen (time used by both players)
         GameRecords.Add(gameMode, winner, reason, (maxTime - p1Timer) + (maxTime - p2Timer));
+        ReplayRecorder.OnGameEnded(winner, reason);
         isPaused = false;
         Time.timeScale = 1f;
         isGameEnded = true;
@@ -228,6 +247,7 @@ public class GameManager : MonoBehaviour
     // Restart the current game with the same mode
     public void RestartGame()
     {
+        ReplayRecorder.SaveAndClose();
         Time.timeScale = 1f;
         SelectMode = gameMode;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -236,6 +256,7 @@ public class GameManager : MonoBehaviour
     // Back to the main menu scene
     public void GoToMainMenu()
     {
+        ReplayRecorder.SaveAndClose();
         Time.timeScale = 1f;
         SceneManager.LoadScene(mainMenuSceneName);
     }
@@ -243,6 +264,7 @@ public class GameManager : MonoBehaviour
     // Quit the program
     public void QuitGame()
     {
+        ReplayRecorder.SaveAndClose();
         Time.timeScale = 1f;
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
