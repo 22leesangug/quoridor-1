@@ -31,7 +31,10 @@ namespace QuoridorAI
         [Tooltip("전체 판 중 규칙 기반 상대(직진 봇 / 벽 막기 봇)와 두는 판의 비율")]
         [Range(0f, 1f)] public float botEnvironmentRatio = 0.5f;
 
-        [Tooltip("규칙 기반 상대 판 중 벽 막기 봇이 나오는 비율 (나머지는 직진 봇)")]
+        [Tooltip("규칙 기반 상대 판 중 오프닝(정석) 봇이 나오는 비율. 나머지 판은 아래 비율로 벽 막기 봇 / 직진 봇")]
+        [Range(0f, 1f)] public float openingBotRate = 0.4f;
+
+        [Tooltip("오프닝 봇이 아닌 규칙 기반 상대 판 중 벽 막기 봇이 나오는 비율 (나머지는 직진 봇)")]
         [Range(0f, 1f)] public float blockerBotRate = 0.75f;
 
         [Tooltip("벽 막기 봇이 벽 10개를 다 가지고 시작하는 비율 (나머지 판은 1~9개 중 무작위)")]
@@ -50,7 +53,7 @@ namespace QuoridorAI
         [HideInInspector] public int firstPlayerWins;
 
         // 최근 logEveryGames 판의 통계
-        int windowGames, windowPlyLimit, windowRunnerGames, windowRunnerWins, windowBlockerGames, windowBlockerWins;
+        int windowGames, windowPlyLimit, windowRunnerGames, windowRunnerWins, windowBlockerGames, windowBlockerWins, windowOpeningGames, windowOpeningWins;
 
         void Awake()
         {
@@ -68,7 +71,8 @@ namespace QuoridorAI
         }
 
         // winner = -1 이면 수 제한에 걸린 동점
-        public void ReportGame(int plies, bool byPlyLimit, int winner, bool firstPlayerWon, bool vsBot, bool vsBlocker, bool agentBeatBot)
+        // botType: 0 = 직진 봇, 1 = 벽 막기 봇, 2 = 오프닝 봇 (vsBot 이 true 일 때만 의미가 있다)
+        public void ReportGame(int plies, bool byPlyLimit, int winner, bool firstPlayerWon, bool vsBot, int botType, bool agentBeatBot)
         {
             if (byPlyLimit) gamesInterrupted++;
             else
@@ -80,7 +84,12 @@ namespace QuoridorAI
 
             windowGames++;
             if (byPlyLimit) windowPlyLimit++;
-            if (vsBot && vsBlocker)
+            if (vsBot && botType == 2)
+            {
+                windowOpeningGames++;
+                if (agentBeatBot) windowOpeningWins++;
+            }
+            else if (vsBot && botType == 1)
             {
                 windowBlockerGames++;
                 if (agentBeatBot) windowBlockerWins++;
@@ -98,7 +107,11 @@ namespace QuoridorAI
                 var stats = Academy.Instance.StatsRecorder;
                 stats.Add("Quoridor/PlyLimitRate", byPlyLimit ? 1f : 0f);
                 stats.Add("Quoridor/GameLength", plies);
-                if (vsBot) stats.Add(vsBlocker ? "Quoridor/WinRateVsBlocker" : "Quoridor/WinRateVsRunner", agentBeatBot ? 1f : 0f);
+                if (vsBot)
+                {
+                    string key = botType == 2 ? "Quoridor/WinRateVsOpening" : (botType == 1 ? "Quoridor/WinRateVsBlocker" : "Quoridor/WinRateVsRunner");
+                    stats.Add(key, agentBeatBot ? 1f : 0f);
+                }
             }
 
             if (logEveryGames > 0 && windowGames >= logEveryGames)
@@ -109,8 +122,9 @@ namespace QuoridorAI
                 float limitRate = windowPlyLimit / (float)windowGames;
                 string runnerRate = windowRunnerGames > 0 ? (windowRunnerWins / (float)windowRunnerGames).ToString("P0") : "-";
                 string blockerRate = windowBlockerGames > 0 ? (windowBlockerWins / (float)windowBlockerGames).ToString("P0") : "-";
-                Debug.Log($"[Quoridor RL] 게임 {total}판 | 평균 길이 {avgLen:F1}수 | 선공 승률 {firstRate:P0} | 최근 {windowGames}판: 수 제한 {limitRate:P0}, 직진 봇 상대 승률 {runnerRate} ({windowRunnerGames}판), 벽 막기 봇 상대 승률 {blockerRate} ({windowBlockerGames}판)");
-                windowGames = windowPlyLimit = windowRunnerGames = windowRunnerWins = windowBlockerGames = windowBlockerWins = 0;
+                string openingRate = windowOpeningGames > 0 ? (windowOpeningWins / (float)windowOpeningGames).ToString("P0") : "-";
+                Debug.Log($"[Quoridor RL] 게임 {total}판 | 평균 길이 {avgLen:F1}수 | 선공 승률 {firstRate:P0} | 최근 {windowGames}판: 수 제한 {limitRate:P0}, 직진 봇 상대 승률 {runnerRate} ({windowRunnerGames}판), 벽 막기 봇 상대 승률 {blockerRate} ({windowBlockerGames}판), 오프닝 봇 상대 승률 {openingRate} ({windowOpeningGames}판)");
+                windowGames = windowPlyLimit = windowRunnerGames = windowRunnerWins = windowBlockerGames = windowBlockerWins = windowOpeningGames = windowOpeningWins = 0;
             }
         }
 
