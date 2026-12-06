@@ -52,8 +52,9 @@ public class RecordUIManager : MonoBehaviour
             bool isPve = r.mode == "PVE";
             bool p1Won = r.winner == "Player 1";
 
-            // 끝나지 않은 게임은 전적에 넣지 않는다
-            if (r.finished)
+            // 끝나지 않은 게임은 전적에 넣지 않는다 (gameId가 없는 예전 기록은 모두 끝난 게임)
+            bool finished = r.finished || string.IsNullOrEmpty(r.gameId);
+            if (finished)
             {
                 if (isPve) { if (p1Won) pveWin++; else pveLose++; }
                 else { if (p1Won) pvpP1++; else pvpP2++; }
@@ -75,12 +76,12 @@ public class RecordUIManager : MonoBehaviour
             if (!string.IsNullOrEmpty(r.parentGameId)) modeText += " (" + r.branchTurn + "턴에서 이어하기)";
 
             string resultText = isPve ? (p1Won ? "승리" : "패배 (AI 승)") : r.winner + " 승";
-            if (!r.finished) resultText = "진행 중 (" + r.turnCount + "턴)";
+            if (!finished) resultText = "진행 중 (" + r.turnCount + "턴)";
 
             SetCell(cells, 0, (hasReplay ? "▶ " : "") + r.date);
             SetCell(cells, 1, modeText);
             SetCell(cells, 2, resultText);
-            SetCell(cells, 3, r.finished ? r.reason : "-");
+            SetCell(cells, 3, finished ? r.reason : "-");
             SetCell(cells, 4, FormatTime(r.playTime));
         }
 
