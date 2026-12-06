@@ -40,7 +40,11 @@ public class MainMenuManager : MonoBehaviour
     public void OnClickQuit()
     {
         Debug.Log("게임 종료");
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false; // Application.Quit does nothing in the editor
+#else
         Application.Quit();
+#endif
     }
 
     // Game Record button
