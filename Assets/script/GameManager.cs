@@ -1,46 +1,46 @@
 using UnityEngine;
-using UnityEngine.UI; // UI Á¦¾î¸¦ À§ÇØ ÇÊ¿ä
+using UnityEngine.UI; // UI ì œì–´ë¥¼ ìœ„í•´ í•„ìš”
 using UnityEngine.SceneManagement;
 
 public class GameManager : MonoBehaviour
 {
-    public static GameManager Instance; // ½Ì±ÛÅæ ÆĞÅÏ
+    public static GameManager Instance; // ì‹±ê¸€í†¤ íŒ¨í„´
 
-    // °ÔÀÓ ¸ğµå Á¤ÀÇ
+    // ê²Œì„ ëª¨ë“œ ì •ì˜
     public enum GameMode
     {
-        PVP, // ÇÃ·¹ÀÌ¾î vs ÇÃ·¹ÀÌ¾î (È­¸é ºĞÇÒ)
-        PVE  // ÇÃ·¹ÀÌ¾î vs AI (ÀüÃ¼ È­¸é)
+        PVP, // í”Œë ˆì´ì–´ vs í”Œë ˆì´ì–´ (í™”ë©´ ë¶„í• )
+        PVE  // í”Œë ˆì´ì–´ vs AI (ì „ì²´ í™”ë©´)
     }
 
-    // [Ãß°¡µÊ] ¸ŞÀÎ ¸Ş´º¿¡¼­ ¼±ÅÃÇÑ ¸ğµå¸¦ ÀúÀåÇÏ´Â Àü¿ª º¯¼ö (¾ÀÀÌ ¹Ù²¸µµ À¯ÁöµÊ)
+    // [ì¶”ê°€ë¨] ë©”ì¸ ë©”ë‰´ì—ì„œ ì„ íƒí•œ ëª¨ë“œë¥¼ ì €ì¥í•˜ëŠ” ì „ì—­ ë³€ìˆ˜ (ì”¬ì´ ë°”ê»´ë„ ìœ ì§€ë¨)
     public static GameMode SelectMode = GameMode.PVP;
 
     [Header("Game Mode Settings")]
-    public GameMode gameMode = GameMode.PVP; // ÇöÀç °ÔÀÓÀÇ ¸ğµå
+    public GameMode gameMode = GameMode.PVP; // í˜„ì¬ ê²Œì„ì˜ ëª¨ë“œ
 
     [Header("Player Settings")]
-    public Transform player1; // ÇÃ·¹ÀÌ¾î 1 ¿ÀºêÁ§Æ®
-    public Transform player2; // ÇÃ·¹ÀÌ¾î 2 ¿ÀºêÁ§Æ®
+    public Transform player1; // í”Œë ˆì´ì–´ 1 ì˜¤ë¸Œì íŠ¸
+    public Transform player2; // í”Œë ˆì´ì–´ 2 ì˜¤ë¸Œì íŠ¸
 
-    // ÇöÀç ÅÏ »óÅÂ (Player1 ¶Ç´Â Player2)
+    // í˜„ì¬ í„´ ìƒíƒœ (Player1 ë˜ëŠ” Player2)
     public enum TurnState { Player1, Player2 }
     public TurnState currentTurn;
 
     [Header("Timer Settings (Seconds)")]
-    public float maxTime = 300f; // Á¦ÇÑ½Ã°£ 5ºĞ (300ÃÊ)
+    public float maxTime = 300f; // ì œí•œì‹œê°„ 5ë¶„ (300ì´ˆ)
     public float p1Timer;
     public float p2Timer;
     public bool isTimeOver = false;
 
     [Header("Camera Settings (Split Screen)")]
-    public Camera cameraP1; // ÇÃ·¹ÀÌ¾î 1 Àü¿ë Ä«¸Ş¶ó
-    public Camera cameraP2; // ÇÃ·¹ÀÌ¾î 2 Àü¿ë Ä«¸Ş¶ó
+    public Camera cameraP1; // í”Œë ˆì´ì–´ 1 ì „ìš© ì¹´ë©”ë¼
+    public Camera cameraP2; // í”Œë ˆì´ì–´ 2 ì „ìš© ì¹´ë©”ë¼
 
     [Header("UI References")]
     public Text timerTextP1;
     public Text timerTextP2;
-    public Text messageText; // ½Ã½ºÅÛ ¸Ş½ÃÁö Ãâ·Â¿ë
+    public Text messageText; // ì‹œìŠ¤í…œ ë©”ì‹œì§€ ì¶œë ¥ìš©
 
     private bool isGameEnded = false;
     public bool IsGameEnded { get { return isGameEnded; } }
@@ -50,15 +50,20 @@ public class GameManager : MonoBehaviour
     public bool isPaused = false;               // true while the in-game menu is open
     public string winnerName = "";
     public string endReason = "";
+    public GameSettings.AIDifficulty matchDifficulty { get; private set; }
+    private int viewportWidth = -1;
+    private int viewportHeight = -1;
 
     void Awake()
     {
-        // ½Ì±ÛÅæ ÃÊ±âÈ­
+        // ì‹±ê¸€í†¤ ì´ˆê¸°í™”
         if (Instance == null)
         {
             Instance = this;
             Time.timeScale = 1f; // reset in case the previous game was left paused
             if (GetComponent<GameMenuUI>() == null) gameObject.AddComponent<GameMenuUI>();
+            if (GetComponent<QuoridorMoveHints>() == null) gameObject.AddComponent<QuoridorMoveHints>();
+
             // PlayerMovement reads keys only through the input source: keyboard, or the recorded keys in a replay
             if (ReplaySession.IsReplaying)
             {
@@ -91,6 +96,7 @@ public class GameManager : MonoBehaviour
 
     void Update()
     {
+        UpdateCameraFraming();
         if (isGameEnded || isPaused) return;
 
         // replay: the clocks do not run, they show the times stored in the log
@@ -101,25 +107,18 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        // ÅÏ¿¡ µû¸¥ Å¸ÀÌ¸Ó °¨¼Ò ·ÎÁ÷
+        // í„´ì— ë”°ë¥¸ íƒ€ì´ë¨¸ ê°ì†Œ ë¡œì§
         UpdateTimer();
     }
 
-    // °ÔÀÓ ÃÊ±âÈ­
+    // ê²Œì„ ì´ˆê¸°í™”
     void InitializeGame()
     {
-        // [Áß¿ä ¼öÁ¤] ¸ŞÀÎ ¸Ş´º¿¡¼­ ¼±ÅÃÇß´ø ¸ğµå¸¦ ÇöÀç °ÔÀÓ ¸ğµå·Î Àû¿ë
+        // [ì¤‘ìš” ìˆ˜ì •] ë©”ì¸ ë©”ë‰´ì—ì„œ ì„ íƒí–ˆë˜ ëª¨ë“œë¥¼ í˜„ì¬ ê²Œì„ ëª¨ë“œë¡œ ì ìš©
         gameMode = SelectMode;
 
         // apply the options chosen in the main menu Setting popup
         maxTime = GameSettings.PlayTimeMinutes * 60f;
-
-        p1Timer = maxTime;
-        p2Timer = maxTime;
-        isGameEnded = false;
-        isTimeOver = false;
-
-        // ¼±°ø °áÁ¤ (ÀÓ½Ã·Î Player1 ¼±°ø)
         int firstPlayer = GameSettings.FirstPlayer;
 
         // replay: use the settings stored in the log instead of the current ones
@@ -129,8 +128,6 @@ public class GameManager : MonoBehaviour
             gameMode = (replay.mode == "PVE") ? GameMode.PVE : GameMode.PVP;
             SelectMode = gameMode;
             maxTime = replay.maxTime;
-            p1Timer = maxTime;
-            p2Timer = maxTime;
             firstPlayer = replay.firstPlayer;
             GameSettings.SetDifficultyOverride(replay.difficulty);
         }
@@ -138,52 +135,112 @@ public class GameManager : MonoBehaviour
         {
             GameSettings.ClearDifficultyOverride();
         }
+        matchDifficulty = GameSettings.Difficulty;
+
+        p1Timer = maxTime;
+        p2Timer = maxTime;
+        isGameEnded = false;
+        isTimeOver = false;
+
+        // ì„ ê³µ ê²°ì • (ì„ì‹œë¡œ Player1 ì„ ê³µ)
         currentTurn = (firstPlayer == 2) ? TurnState.Player2 : TurnState.Player1;
 
-        // È­¸é ºĞÇÒ ¼³Á¤ Àû¿ë
+        // í™”ë©´ ë¶„í•  ì„¤ì • ì ìš©
         SetupCameras();
 
         Debug.Log($"Game Started! Mode: {gameMode}");
 
-        // start recording the action log of this game
-        if (ReplaySession.IsReplaying) ReplayRecorder.Stop(); // nothing is recorded while replaying
+        // start recording the action log of this game (nothing is recorded while replaying)
+        if (ReplaySession.IsReplaying) ReplayRecorder.Stop();
         else ReplayRecorder.StartNew(this, firstPlayer);
 
-        UpdateMessage(currentTurn == TurnState.Player1 ? "Player 1ÀÇ Â÷·ÊÀÔ´Ï´Ù." : "Player 2ÀÇ Â÷·ÊÀÔ´Ï´Ù.");
+        UpdateMessage(currentTurn == TurnState.Player1 ? "Player 1ì˜ ì°¨ë¡€ì…ë‹ˆë‹¤." : "Player 2ì˜ ì°¨ë¡€ì…ë‹ˆë‹¤.");
     }
 
-    // È­¸é ºĞÇÒ ·ÎÁ÷ (PVE: ÀüÃ¼È­¸é, PVP: ºĞÇÒ)
+    // í™”ë©´ ë¶„í•  ë¡œì§ (PVE: ì „ì²´í™”ë©´, PVP: ë¶„í• )
     void SetupCameras()
     {
         // a replay is always shown full screen from Player 1's camera
         switch (ReplaySession.IsReplaying ? GameMode.PVE : gameMode)
         {
-            case GameMode.PVE: // 1ÀÎ ÀüÃ¼ È­¸é (AI ¸ğµå)
+            case GameMode.PVE: // 1ì¸ ì „ì²´ í™”ë©´ (AI ëª¨ë“œ)
                 if (cameraP1 != null)
                 {
-                    cameraP1.rect = new Rect(0f, 0f, 1f, 1f); // ÀüÃ¼ È­¸é
+                    cameraP1.rect = new Rect(0f, 0f, 1f, 1f); // ì „ì²´ í™”ë©´
                 }
                 if (cameraP2 != null)
                 {
-                    cameraP2.gameObject.SetActive(false); // P2 Ä«¸Ş¶ó ²ô±â
+                    cameraP2.gameObject.SetActive(false); // P2 ì¹´ë©”ë¼ ë„ê¸°
                 }
                 break;
 
-            case GameMode.PVP: // 2ÀÎ È­¸é ºĞÇÒ
+            case GameMode.PVP: // 2ì¸ í™”ë©´ ë¶„í• 
                 if (cameraP1 != null)
                 {
-                    cameraP1.rect = new Rect(0f, 0f, 0.5f, 1f); // ¿ŞÂÊ Àı¹İ
+                    cameraP1.rect = new Rect(0f, 0f, 0.5f, 1f); // ì™¼ìª½ ì ˆë°˜
                 }
                 if (cameraP2 != null)
                 {
-                    cameraP2.gameObject.SetActive(true); // P2 Ä«¸Ş¶ó ÄÑ±â
-                    cameraP2.rect = new Rect(0.5f, 0f, 0.5f, 1f); // ¿À¸¥ÂÊ Àı¹İ
+                    cameraP2.gameObject.SetActive(true); // P2 ì¹´ë©”ë¼ ì¼œê¸°
+                    cameraP2.rect = new Rect(0.5f, 0f, 0.5f, 1f); // ì˜¤ë¥¸ìª½ ì ˆë°˜
                 }
                 break;
         }
     }
 
-    // Å¸ÀÌ¸Ó ¾÷µ¥ÀÌÆ®
+    // íƒ€ì´ë¨¸ ì—…ë°ì´íŠ¸
+    void UpdateCameraFraming()
+    {
+        if (viewportWidth == Screen.width && viewportHeight == Screen.height) return;
+        viewportWidth = Screen.width;
+        viewportHeight = Screen.height;
+        Bounds bounds = GetBoardViewBounds();
+        FitCamera(cameraP1, 0f, bounds);
+        FitCamera(cameraP2, 180f, bounds);
+    }
+
+    public Bounds GetBoardViewBounds()
+    {
+        // Include the entire 9x9 board, pawns and both racks, even after walls are used.
+        Bounds bounds = new Bounds(new Vector3(0, 5, 0), new Vector3(108, 14, 108));
+        foreach (Transform pawn in new[] { player1, player2 })
+        {
+            var player = pawn != null ? pawn.GetComponent<PlayerMovement>() : null;
+            if (player == null || player.initialWallPositions == null) continue;
+            foreach (Vector3 stock in player.initialWallPositions)
+            {
+                bounds.Encapsulate(stock + new Vector3(2, 12, 12));
+                bounds.Encapsulate(stock - new Vector3(2, 2, 12));
+            }
+        }
+        return bounds;
+    }
+
+    static void FitCamera(Camera camera, float heading, Bounds bounds)
+    {
+        if (camera == null) return;
+        // Oblique orthographic view shows piece height without trapezoidal distortion.
+        camera.orthographic = true;
+        camera.transform.rotation = Quaternion.Euler(55f, heading, 0f);
+        Quaternion inverse = Quaternion.Inverse(camera.transform.rotation);
+        Vector3 projectedExtents = Vector3.zero;
+        for (int x = -1; x <= 1; x += 2)
+        for (int y = -1; y <= 1; y += 2)
+        for (int z = -1; z <= 1; z += 2)
+        {
+            Vector3 corner = inverse * Vector3.Scale(bounds.extents, new Vector3(x, y, z));
+            projectedExtents = Vector3.Max(projectedExtents,
+                new Vector3(Mathf.Abs(corner.x), Mathf.Abs(corner.y), Mathf.Abs(corner.z)));
+        }
+        // Reserve only the top HUD (12%) and bottom controls (7%).
+        camera.orthographicSize = Mathf.Max(projectedExtents.y / .81f,
+            projectedExtents.x / (Mathf.Max(.1f, camera.aspect) * .94f));
+        float distance = projectedExtents.z + camera.nearClipPlane + 20f;
+        camera.transform.position = bounds.center - camera.transform.forward * distance
+            + camera.transform.up * (camera.orthographicSize * .05f);
+        camera.farClipPlane = Mathf.Max(camera.farClipPlane, distance + projectedExtents.z + 20f);
+    }
+
     void UpdateTimer()
     {
         if (currentTurn == TurnState.Player1)
@@ -192,7 +249,7 @@ public class GameManager : MonoBehaviour
             if (p1Timer <= 0)
             {
                 p1Timer = 0;
-                EndGame(winner: "Player 2", reason: "½Ã°£ ÃÊ°ú");
+                EndGame(winner: "Player 2", reason: "ì‹œê°„ ì´ˆê³¼");
             }
         }
         else
@@ -201,7 +258,7 @@ public class GameManager : MonoBehaviour
             if (p2Timer <= 0)
             {
                 p2Timer = 0;
-                EndGame(winner: "Player 1", reason: "½Ã°£ ÃÊ°ú");
+                EndGame(winner: "Player 1", reason: "ì‹œê°„ ì´ˆê³¼");
             }
         }
 
@@ -209,7 +266,7 @@ public class GameManager : MonoBehaviour
         if (timerTextP2 != null) timerTextP2.text = FormatTime(p2Timer);
     }
 
-    // ÅÏ ³Ñ±â±â
+    // í„´ ë„˜ê¸°ê¸°
     public void SwitchTurn()
     {
         if (isGameEnded) return;
@@ -219,16 +276,16 @@ public class GameManager : MonoBehaviour
         if (currentTurn == TurnState.Player1)
         {
             currentTurn = TurnState.Player2;
-            UpdateMessage("Player 2ÀÇ Â÷·ÊÀÔ´Ï´Ù.");
+            UpdateMessage("Player 2ì˜ ì°¨ë¡€ì…ë‹ˆë‹¤.");
         }
         else
         {
             currentTurn = TurnState.Player1;
-            UpdateMessage("Player 1ÀÇ Â÷·ÊÀÔ´Ï´Ù.");
+            UpdateMessage("Player 1ì˜ ì°¨ë¡€ì…ë‹ˆë‹¤.");
         }
     }
 
-    // °ÔÀÓ Á¾·á Ã³¸®
+    // ê²Œì„ ì¢…ë£Œ ì²˜ë¦¬
     public void EndGame(string winner, string reason)
     {
         if (isGameEnded) return; // keep the first result
@@ -236,20 +293,20 @@ public class GameManager : MonoBehaviour
         winnerName = winner;
         endReason = reason;
 
-        // save the result for the Game Record screen (time used by both players)
+        // save the result for the Game Record screen
         // (the recorder writes both the Game Record entry and the replay file)
         ReplayRecorder.OnGameEnded(winner, reason);
         isPaused = false;
         Time.timeScale = 1f;
         isGameEnded = true;
-        isTimeOver = true; // Å¸ÀÌ¸Ó Á¤Áö¿ë
+        isTimeOver = true; // íƒ€ì´ë¨¸ ì •ì§€ìš©
 
-        // Á¾·á ¸Ş½ÃÁö Ãâ·Â
-        UpdateMessage($"{winner} ½Â¸®! ({reason})");
+        // ì¢…ë£Œ ë©”ì‹œì§€ ì¶œë ¥
+        UpdateMessage($"{winner} ìŠ¹ë¦¬! ({reason})");
         Debug.Log($"Game Over. Winner: {winner}");
     }
 
-    // ¸Ş½ÃÁö ¾÷µ¥ÀÌÆ® ÇÔ¼ö
+    // ë©”ì‹œì§€ ì—…ë°ì´íŠ¸ í•¨ìˆ˜
     void UpdateMessage(string msg)
     {
         if (messageText != null)
@@ -258,13 +315,13 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    // ½Ã°£ Æ÷¸ËÆÃ ÇÔ¼ö (ºĞ:ÃÊ)
+    // ì‹œê°„ í¬ë§·íŒ… í•¨ìˆ˜ (ë¶„:ì´ˆ)
     string FormatTime(float time)
     {
         if (time < 0) time = 0;
 
-        float minutes = Mathf.FloorToInt(time / 60); // ºĞ °è»ê
-        float seconds = Mathf.FloorToInt(time % 60); // ÃÊ °è»ê
+        float minutes = Mathf.FloorToInt(time / 60); // ë¶„ ê³„ì‚°
+        float seconds = Mathf.FloorToInt(time % 60); // ì´ˆ ê³„ì‚°
 
         return string.Format("{0:00}:{1:00}", minutes, seconds);
     }
@@ -272,7 +329,11 @@ public class GameManager : MonoBehaviour
     // replay: leave room on the left for the replay panel (fraction of the screen width)
     public void SetReplayViewport(float leftFraction)
     {
-        if (cameraP1 != null) cameraP1.rect = new Rect(leftFraction, 0f, 1f - leftFraction, 1f);
+        if (cameraP1 == null) return;
+        Rect rect = new Rect(leftFraction, 0f, 1f - leftFraction, 1f);
+        if (cameraP1.rect == rect) return;
+        cameraP1.rect = rect;
+        viewportWidth = -1; // fit the board to the new viewport on the next frame
     }
 
     // replay -> live play from the current position ("continue from here")
@@ -283,6 +344,7 @@ public class GameManager : MonoBehaviour
         isPaused = false;
         Time.timeScale = 1f;
         SetupCameras(); // back to the normal layout of this game mode
+        viewportWidth = -1;
     }
 
     // Pause / resume (used by the in-game menu)

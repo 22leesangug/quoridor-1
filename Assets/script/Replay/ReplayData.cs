@@ -12,6 +12,10 @@ public class ReplayKey
     public int player;    // 누른 플레이어 (1 또는 2)
     public float p1Time;  // 누른 시점의 Player 1 남은 시간(초)
     public float p2Time;  // 누른 시점의 Player 2 남은 시간(초)
+
+    // key 가 "Mouse0"(이동 화살표 클릭)일 때만 사용: 클릭한 칸. 그 외에는 -1
+    public int cellX = -1;
+    public int cellY = -1;
 }
 
 // PVE 에서 AI 가 둔 수 (키 입력이 아니므로 결과를 따로 저장)

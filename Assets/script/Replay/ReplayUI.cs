@@ -126,7 +126,8 @@ public class ReplayUI : MonoBehaviour
         foreach (ReplayKey k in t.keys)
         {
             if (sb.Length > 0) sb.Append(", ");
-            sb.Append(k.key);
+            if (k.key == "Mouse0") sb.Append("클릭 (" + k.cellX + ", " + k.cellY + ")");
+            else sb.Append(k.key);
         }
         return sb.Length > 0 ? sb.ToString() : "-";
     }
@@ -151,7 +152,7 @@ public class ReplayUI : MonoBehaviour
 
         float x = 20f;
         float w = PanelWidth - 40f;
-        float y = 150f / scale; // 왼쪽 위의 Player 1 정보 HUD(화면 픽셀 기준) 아래부터 시작
+        float y = 150f; // 왼쪽 위의 Player 1 정보 HUD 아래부터 시작
 
         ReplayData data = player.Data;
         GUI.Label(new Rect(x, y, w, 46f), "리플레이", titleStyle);
@@ -286,12 +287,16 @@ public class ReplayUI : MonoBehaviour
         if (dimTex == null) dimTex = MakeTex(new Color(0f, 0f, 0f, 0.6f));
         if (titleStyle != null) return;
 
+        Font font = QuoridorUIFont.Get(); // 게임의 다른 화면과 같은 한글 글꼴
+
         titleStyle = new GUIStyle(GUI.skin.label);
+        titleStyle.font = font;
         titleStyle.fontSize = 34;
         titleStyle.fontStyle = FontStyle.Bold;
         titleStyle.normal.textColor = Color.white;
 
         textStyle = new GUIStyle(GUI.skin.label);
+        textStyle.font = font;
         textStyle.fontSize = 22;
         textStyle.normal.textColor = new Color(0.85f, 0.85f, 0.85f);
 
@@ -300,10 +305,12 @@ public class ReplayUI : MonoBehaviour
         warnStyle.normal.textColor = new Color(1f, 0.4f, 0.35f);
 
         buttonStyle = new GUIStyle(GUI.skin.button);
+        buttonStyle.font = font;
         buttonStyle.fontSize = 22;
         buttonStyle.fontStyle = FontStyle.Bold;
 
         rowTitleStyle = new GUIStyle(GUI.skin.label);
+        rowTitleStyle.font = font;
         rowTitleStyle.fontSize = 20;
         rowTitleStyle.fontStyle = FontStyle.Bold;
         rowTitleStyle.normal.textColor = Color.white;

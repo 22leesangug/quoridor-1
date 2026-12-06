@@ -227,7 +227,8 @@ public class ReplayPlayer : MonoBehaviour
                     continue;
                 }
 
-                input.Feed(code, key.player);
+                if (code == KeyCode.Mouse0) input.FeedClick(key.player, key.cellX, key.cellY);
+                else input.Feed(code, key.player);
                 for (int frame = 0; frame < 10 && !input.Consumed; frame++) yield return null;
 
                 if (!input.Consumed)

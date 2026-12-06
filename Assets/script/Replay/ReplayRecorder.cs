@@ -29,7 +29,7 @@ public class ReplayRecorder
         r.Data.gameId = NewGameId();
         r.Data.date = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
         r.Data.mode = gameManager.gameMode.ToString();
-        r.Data.difficulty = (gameManager.gameMode == GameManager.GameMode.PVE) ? GameSettings.Difficulty.ToString() : "";
+        r.Data.difficulty = (gameManager.gameMode == GameManager.GameMode.PVE) ? gameManager.matchDifficulty.ToString() : "";
         r.Data.maxTime = gameManager.maxTime;
         r.Data.firstPlayer = firstPlayer;
 
@@ -80,6 +80,21 @@ public class ReplayRecorder
     // ---------------------------------------------------------
     // 기록 (PlayerMovement / GameManager 에서 호출)
     // ---------------------------------------------------------
+    // 이동 화살표를 마우스로 클릭한 경우: Mouse0 키와 클릭한 칸을 기록한다
+    public static void RecordClick(int player, int cellX, int cellY)
+    {
+        ReplayRecorder r = Active;
+        if (r == null) return;
+
+        int before = r.pendingKeys.Count;
+        RecordKey(KeyCode.Mouse0, player);
+        if (r.pendingKeys.Count > before)
+        {
+            r.pendingKeys[before].cellX = cellX;
+            r.pendingKeys[before].cellY = cellY;
+        }
+    }
+
     public static void RecordKey(KeyCode key, int player)
     {
         ReplayRecorder r = Active;

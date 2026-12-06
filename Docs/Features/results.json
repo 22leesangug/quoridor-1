@@ -1,0 +1,604 @@
+{
+    "checks": [
+        {
+            "name": "First player 1 starts and has three legal destinations",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Visible markers match legal destinations",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Move markers fit within single tiles",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Full board and racks visible Player1 Camera initial",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Oblique view without sideways tilt or perspective distortion Player1 Camera initial",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Board fills available space Player1 Camera initial",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Full board and racks visible Player2 Camera initial",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Oblique view without sideways tilt or perspective distortion Player2 Camera initial",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Board fills available space Player2 Camera initial",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Off-board move rejected",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Inactive player cannot move",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Highlighted destination is playable",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Old player cannot move twice",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 has matching move markers",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 highlighted destination is playable",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Wall mode hides move markers",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Cancelled preview remains visible without spending a turn or wall",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Parked preview has no active colliders",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Cancelling preview restores move markers",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Tab restores draft position and rotation",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Tab cancels while preserving preview",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Parked draft does not block legal movement",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Draft survives both players taking turns",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Restored draft places exactly one wall",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Hints include legal straight jump and exclude occupied cell",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Straight jump destination is playable",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Blocked jump shows both legal diagonals",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Blocked jump cannot be selected",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Highlighted diagonal is playable",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Full board and racks visible Player1 Camera 800x600",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Oblique view without sideways tilt or perspective distortion Player1 Camera 800x600",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Board fills available space Player1 Camera 800x600",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Full board and racks visible Player2 Camera 800x600",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Oblique view without sideways tilt or perspective distortion Player2 Camera 800x600",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Board fills available space Player2 Camera 800x600",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Full board and racks visible Player1 Camera 1920x1080",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Oblique view without sideways tilt or perspective distortion Player1 Camera 1920x1080",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Board fills available space Player1 Camera 1920x1080",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Full board and racks visible Player2 Camera 1920x1080",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Oblique view without sideways tilt or perspective distortion Player2 Camera 1920x1080",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Board fills available space Player2 Camera 1920x1080",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Full board and racks visible Player1 Camera 1024x768",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Oblique view without sideways tilt or perspective distortion Player1 Camera 1024x768",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Board fills available space Player1 Camera 1024x768",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Full board and racks visible Player2 Camera 1024x768",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Oblique view without sideways tilt or perspective distortion Player2 Camera 1024x768",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Board fills available space Player2 Camera 1024x768",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Full board and racks visible Player1 Camera 2560x1600",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Oblique view without sideways tilt or perspective distortion Player1 Camera 2560x1600",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Board fills available space Player1 Camera 2560x1600",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Full board and racks visible Player2 Camera 2560x1600",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Oblique view without sideways tilt or perspective distortion Player2 Camera 2560x1600",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Board fills available space Player2 Camera 2560x1600",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "PVE uses one full-width camera",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Full board and racks visible Player1 Camera PVE native",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Oblique view without sideways tilt or perspective distortion Player1 Camera PVE native",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Board fills available space Player1 Camera PVE native",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "PVP starts with two cameras and ten walls",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Runtime result/pause component attached",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Pause menu includes settings",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Pause freezes timer and pawn",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "In-game settings keeps match paused",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Resume restores time scale",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Stock/outside wall position rejected",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Far outside wall position rejected",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Off-grid wall position rejected",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Legal wall accepted",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Wall spends one stock and ends turn",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Overlapping wall rejected",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Half-overlapping wall rejected",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Crossing wall rejected",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Game over hides wall preview",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "First result retained and record written once",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Restart resets game state",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 legal advance 1",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 alternating side move 1",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 legal advance 2",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 alternating side move 2",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 legal advance 3",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 alternating side move 3",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 legal advance 4",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 alternating side move 4",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 legal advance 5",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 alternating side move 5",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 legal advance 6",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 alternating side move 6",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 legal advance 7",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 alternating side move 7",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 legal advance 8",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Goal win and final animation complete",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 timeout awards P2",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Player 2 first-player setting applied",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 legal advance 1",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 alternating side move 1",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 legal advance 2",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 alternating side move 2",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 legal advance 3",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 alternating side move 3",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 legal advance 4",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 alternating side move 4",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 legal advance 5",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 alternating side move 5",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 legal advance 6",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 alternating side move 6",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 legal advance 7",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P1 alternating side move 7",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 legal advance 8",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 goal win and final animation complete",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 timeout awards P1",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Return to main menu restores time",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Main menu buttons fit the window",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Main settings opens",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Settings shows saved first player",
+            "passed": true,
+            "detail": "saved=2, P1=False, P2=True"
+        },
+        {
+            "name": "Settings shows saved difficulty",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Settings clamps time to 60 minutes",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Settings clamps time to 1 minute",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Closing settings preserves selected values",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Settings closes and releases blocker",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Records screen shows completed games",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Rule page navigation clamps at final page",
+            "passed": true,
+            "detail": ""
+        }
+    ]
+}
