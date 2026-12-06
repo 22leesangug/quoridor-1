@@ -74,3 +74,7 @@ desktop.ini
 # Linux training build (generated, large)
 /quoridor_train/
 /quoridor_train.zip
+
+# ML-Agents generated timer logs
+/Assets/ML-Agents/
+/Assets/ML-Agents.meta

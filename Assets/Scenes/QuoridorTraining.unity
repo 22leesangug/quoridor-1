@@ -235,7 +235,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   environmentCount: 32
-  maxPliesPerGame: 200
+  maxPliesPerGame: 120
   shapingScale: 0.01
   logEveryGames: 2000
   gamesFinished: 0

@@ -1,3 +1,4 @@
+using Unity.MLAgents;
 using UnityEngine;
 
 namespace QuoridorAI
@@ -13,36 +14,57 @@ namespace QuoridorAI
         [Tooltip("동시에 돌릴 게임 판 수")]
         public int environmentCount = 32;
 
-        [Tooltip("이 수(양쪽 합계)를 넘기면 무승부로 중단")]
-        public int maxPliesPerGame = 200;
+        [Tooltip("이 수(양쪽 합계)를 넘기면 목표에 더 가까운 쪽의 판정승으로 끝낸다")]
+        public int maxPliesPerGame = 120;
 
-        [Tooltip("내 행동 뒤 (상대 거리 - 내 거리) 변화량에 곱하는 보조 보상. 0이면 승패 보상만 사용")]
+        [Tooltip("내 행동 뒤 (상대 거리 - 내 거리) 변화량에 곱하는 보조 보상. 상대에게는 같은 크기의 벌점. 0이면 승패 보상만 사용")]
         public float shapingScale = 0.01f;
+
+        [Header("수 제한에 걸렸을 때")]
+        [Tooltip("판정승/판정패 보상 크기 (실제 승리 +1 보다 작게 두어, 버티지 않고 끝까지 가도록 한다)")]
+        public float adjudicationReward = 0.5f;
+
+        [Tooltip("남은 거리가 같아 승부를 가릴 수 없을 때 양쪽 모두에게 주는 벌점")]
+        public float drawPenalty = 0.2f;
+
+        [Header("규칙 기반 상대")]
+        [Tooltip("전체 판 중 규칙 기반 상대(직진 봇 / 벽 막기 봇)와 두는 판의 비율")]
+        [Range(0f, 1f)] public float botEnvironmentRatio = 0.25f;
+
+        [Tooltip("규칙 기반 상대가 무작위로 이동할 확률 (매 판이 똑같아지지 않도록)")]
+        [Range(0f, 1f)] public float botRandomMoveRate = 0.1f;
 
         [Tooltip("몇 판마다 통계를 Console 에 출력할지")]
         public int logEveryGames = 2000;
 
-        // 통계
-        [HideInInspector] public int gamesFinished;
-        [HideInInspector] public int gamesInterrupted;
+        // 누적 통계
+        [HideInInspector] public int gamesFinished;     // 목표 도달로 끝난 판
+        [HideInInspector] public int gamesInterrupted;  // 수 제한에 걸린 판
         [HideInInspector] public long totalPlies;
         [HideInInspector] public int firstPlayerWins;
+
+        // 최근 logEveryGames 판의 통계
+        int windowGames, windowPlyLimit, windowBotGames, windowBotWins;
 
         void Awake()
         {
             Application.runInBackground = true;
             for (int i = 0; i < environmentCount; i++)
             {
-                var envGo = new GameObject($"QuoridorEnv_{i:00}");
+                // 판 번호에 고르게 섞어서 botEnvironmentRatio 만큼을 규칙 기반 상대 판으로 만든다
+                bool playAgainstBot = Mathf.FloorToInt((i + 1) * botEnvironmentRatio) > Mathf.FloorToInt(i * botEnvironmentRatio);
+
+                var envGo = new GameObject($"QuoridorEnv_{i:00}{(playAgainstBot ? "_Bot" : "")}");
                 envGo.transform.SetParent(transform, false);
                 var env = envGo.AddComponent<QuoridorTrainingEnv>();
-                env.Init(this);
+                env.Init(this, playAgainstBot);
             }
         }
 
-        public void ReportGame(int plies, bool interrupted, bool firstPlayerWon)
+        // winner = -1 이면 수 제한에 걸린 동점
+        public void ReportGame(int plies, bool byPlyLimit, int winner, bool firstPlayerWon, bool vsBot, bool agentBeatBot)
         {
-            if (interrupted) gamesInterrupted++;
+            if (byPlyLimit) gamesInterrupted++;
             else
             {
                 gamesFinished++;
@@ -50,19 +72,39 @@ namespace QuoridorAI
                 if (firstPlayerWon) firstPlayerWins++;
             }
 
-            int total = gamesFinished + gamesInterrupted;
-            if (logEveryGames > 0 && total % logEveryGames == 0)
+            windowGames++;
+            if (byPlyLimit) windowPlyLimit++;
+            if (vsBot)
             {
+                windowBotGames++;
+                if (agentBeatBot) windowBotWins++;
+            }
+
+            // TensorBoard (Quoridor/...) 에도 기록. ELO 는 자기 과거 버전 상대 수치라, 실제 실력은 봇 상대 승률로 본다.
+            if (Academy.IsInitialized)
+            {
+                var stats = Academy.Instance.StatsRecorder;
+                stats.Add("Quoridor/PlyLimitRate", byPlyLimit ? 1f : 0f);
+                stats.Add("Quoridor/GameLength", plies);
+                if (vsBot) stats.Add("Quoridor/WinRateVsBot", agentBeatBot ? 1f : 0f);
+            }
+
+            if (logEveryGames > 0 && windowGames >= logEveryGames)
+            {
+                int total = gamesFinished + gamesInterrupted;
                 float avgLen = gamesFinished > 0 ? totalPlies / (float)gamesFinished : 0f;
                 float firstRate = gamesFinished > 0 ? firstPlayerWins / (float)gamesFinished : 0f;
-                Debug.Log($"[Quoridor RL] 게임 {total}판 | 무승부(중단) {gamesInterrupted} | 평균 길이 {avgLen:F1}수 | 선공 승률 {firstRate:P0}");
+                float limitRate = windowPlyLimit / (float)windowGames;
+                string botRate = windowBotGames > 0 ? (windowBotWins / (float)windowBotGames).ToString("P0") : "-";
+                Debug.Log($"[Quoridor RL] 게임 {total}판 | 평균 길이 {avgLen:F1}수 | 선공 승률 {firstRate:P0} | 최근 {windowGames}판: 수 제한 {limitRate:P0}, 봇 상대 승률 {botRate} ({windowBotGames}판)");
+                windowGames = windowPlyLimit = windowBotGames = windowBotWins = 0;
             }
         }
 
         void OnGUI()
         {
-            GUI.Label(new Rect(10, 10, 600, 25),
-                $"Quoridor RL 학습 중 - 환경 {environmentCount}개, 끝난 게임 {gamesFinished}, 중단 {gamesInterrupted}");
+            GUI.Label(new Rect(10, 10, 700, 25),
+                $"Quoridor RL 학습 중 - 환경 {environmentCount}개, 끝난 게임 {gamesFinished}, 수 제한 {gamesInterrupted}");
         }
     }
 }

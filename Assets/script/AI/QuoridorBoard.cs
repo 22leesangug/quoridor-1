@@ -386,6 +386,38 @@ namespace QuoridorAI
         // 정규화(canonical) 시점 변환: 플레이어 1은 보드를 180도 회전해서 본다
         // 같은 변환을 두 번 하면 원래대로 돌아오므로 실제→정규, 정규→실제 모두 이 함수를 쓴다.
         // ---------------------------------------------------------
+        // 상대 경로를 가장 많이 늘리는 벽 (학습용 규칙 기반 상대가 사용).
+        // gain = (상대 거리 증가량) - (내 거리 증가량). 놓을 벽이 없으면 -1
+        public int GetBestBlockingWallAction(int player, out int gain)
+        {
+            gain = 0;
+            int best = -1;
+            if (wallsLeft[player] <= 0) return best;
+
+            int opp = 1 - player;
+            int myDist = ShortestPath(player);
+            int oppDist = ShortestPath(opp);
+
+            for (int o = 0; o < 2; o++)
+            {
+                bool horizontal = o == 0;
+                for (int wy = 0; wy < WallGrid; wy++)
+                {
+                    for (int wx = 0; wx < WallGrid; wx++)
+                    {
+                        if (!IsWallLegal(player, horizontal, wx, wy)) continue;
+
+                        SetWallEdges(horizontal, wx, wy, true);
+                        int g = (ShortestPath(opp) - oppDist) - (ShortestPath(player) - myDist);
+                        SetWallEdges(horizontal, wx, wy, false);
+
+                        if (g > gain) { gain = g; best = EncodeWall(horizontal, wx, wy); }
+                    }
+                }
+            }
+            return best;
+        }
+
         public static int CanonicalAction(int action, int player)
         {
             if (player == 0 || action < 0) return action;
