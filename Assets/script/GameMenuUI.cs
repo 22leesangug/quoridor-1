@@ -144,9 +144,12 @@ public class GameMenuUI : MonoBehaviour
             new[] { "Player 1", "Player 2" }, 2, buttonStyle) + 1;
         GUI.Label(new Rect(r.x + 30, r.y + 245, 260, 55), "제한 시간 (1~60분)", textStyle);
         playMinutes = GUI.TextField(new Rect(r.x + 300, r.y + 245, 330, 55), playMinutes, 3, buttonStyle);
+        if (GameManager.Instance.gameMode == GameManager.GameMode.PVE)
+        {
         GUI.Label(new Rect(r.x + 30, r.y + 325, 260, 55), "AI 난이도", textStyle);
         difficulty = GUI.SelectionGrid(new Rect(r.x + 300, r.y + 325, 330, 55), difficulty,
             new[] { "초급", "중급", "고급" }, 3, buttonStyle);
+        }
         if (GUI.Button(new Rect(r.x + 80, r.y + 395, 500, 40),
             Screen.fullScreen ? "창 모드로 전환 (F11)" : "전체화면으로 전환 (F11)", buttonStyle))
             QuoridorDisplay.Toggle();

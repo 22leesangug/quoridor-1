@@ -14,6 +14,11 @@ public class MainMenuManager : MonoBehaviour
     // Setting popup (SettingOption object in the main canvas)
     public GameObject settingPanel;
 
+    void Awake()
+    {
+        if (GetComponent<SoftMainMenu>() == null) gameObject.AddComponent<SoftMainMenu>();
+    }
+
     // Solo Play (PVE) 버튼 클릭 시 호출
     public void OnClickPVE()
     {
@@ -21,8 +26,7 @@ public class MainMenuManager : MonoBehaviour
         GameManager.SelectMode = GameManager.GameMode.PVE;
 
         // 게임 씬 로드
-        SceneManager.LoadScene(gameSceneName);
-        Debug.Log("PVE 모드로 게임 시작!");
+        OpenMatchSettings(GameManager.GameMode.PVE);
     }
 
     // Multi Play (PVP) 버튼 클릭 시 호출
@@ -32,8 +36,7 @@ public class MainMenuManager : MonoBehaviour
         GameManager.SelectMode = GameManager.GameMode.PVP;
 
         // 게임 씬 로드
-        SceneManager.LoadScene(gameSceneName);
-        Debug.Log("PVP 모드로 게임 시작!");
+        OpenMatchSettings(GameManager.GameMode.PVP);
     }
 
     // Quit 버튼 클릭 시 호출
@@ -62,6 +65,14 @@ public class MainMenuManager : MonoBehaviour
     // Setting button: open the setting popup
     public void OnClickSetting()
     {
-        if (settingPanel != null) settingPanel.SetActive(true);
+        OpenMatchSettings(GameManager.SelectMode);
+    }
+
+    void OpenMatchSettings(GameManager.GameMode mode)
+    {
+        if (settingPanel == null) return;
+        var settings = settingPanel.GetComponent<SettingsPanel>();
+        settings.ConfigureForMode(mode, () => SceneManager.LoadScene(gameSceneName));
+        settingPanel.SetActive(true);
     }
 }

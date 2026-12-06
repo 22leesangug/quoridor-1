@@ -16,6 +16,31 @@
             "detail": ""
         },
         {
+            "name": "Move arrows are translucent",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Rounded arrows have shallow bevels",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Arrows visibly hover above their destination without drifting",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Arrow surface is light neutral gray",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Only active player's camera sees arrows and shadows P1",
+            "passed": true,
+            "detail": ""
+        },
+        {
             "name": "Full board and racks visible Player1 Camera initial",
             "passed": true,
             "detail": ""
@@ -71,7 +96,47 @@
             "detail": ""
         },
         {
+            "name": "Only active player's camera sees arrows and shadows P2",
+            "passed": true,
+            "detail": ""
+        },
+        {
             "name": "P2 highlighted destination is playable",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "All stock walls stand on the board surface",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Preview bottom sits on board surface",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "New preview starts on remaining stock",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "New preview starts at leftmost stock",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Stock preview moves straight forward from its rack",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Owner sees preview and opponent cannot",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 preview is also private",
             "passed": true,
             "detail": ""
         },
@@ -106,12 +171,22 @@
             "detail": ""
         },
         {
+            "name": "Invalid move does not discard parked draft",
+            "passed": true,
+            "detail": ""
+        },
+        {
             "name": "Parked draft does not block legal movement",
             "passed": true,
             "detail": ""
         },
         {
-            "name": "Draft survives both players taking turns",
+            "name": "Accepted pawn move hides parked preview immediately",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Pawn move clears previous draft and next Tab starts from stock",
             "passed": true,
             "detail": ""
         },
@@ -266,6 +341,26 @@
             "detail": ""
         },
         {
+            "name": "Private preview still rejects walls that seal a player path",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Path-blocking wall does not consume stock or turn",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 starts at its own leftmost stock",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "P2 stock preview moves toward board in mirrored direction",
+            "passed": true,
+            "detail": ""
+        },
+        {
             "name": "PVE uses one full-width camera",
             "passed": true,
             "detail": ""
@@ -332,6 +427,11 @@
         },
         {
             "name": "Legal wall accepted",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Placed walls do not penetrate board base",
             "passed": true,
             "detail": ""
         },
@@ -556,7 +656,22 @@
             "detail": ""
         },
         {
-            "name": "Main settings opens",
+            "name": "Quit matches menu button width and alignment",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "PVE opens settings before entering match",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "PVE includes AI difficulty",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Board-themed settings layout is installed",
             "passed": true,
             "detail": ""
         },
@@ -581,12 +696,62 @@
             "detail": ""
         },
         {
+            "name": "Time plus button increments minutes",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Time minus button decrements minutes",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "PVE settings uses full centered layout",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "PVE AI choice maps to player 2 on the left",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "PVE user choice maps to player 1 on the right",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Time input is visible above panel background",
+            "passed": true,
+            "detail": ""
+        },
+        {
             "name": "Closing settings preserves selected values",
             "passed": true,
             "detail": ""
         },
         {
             "name": "Settings closes and releases blocker",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "PVP opens settings without AI difficulty",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "PVP settings removes the empty difficulty row",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "PVP settings preserves PVE difficulty",
+            "passed": true,
+            "detail": ""
+        },
+        {
+            "name": "Start button launches configured PVP match",
             "passed": true,
             "detail": ""
         },
