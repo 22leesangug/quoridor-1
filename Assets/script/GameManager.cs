@@ -63,6 +63,7 @@ public class GameManager : MonoBehaviour
             Time.timeScale = 1f; // reset in case the previous game was left paused
             if (GetComponent<GameMenuUI>() == null) gameObject.AddComponent<GameMenuUI>();
             if (GetComponent<QuoridorMoveHints>() == null) gameObject.AddComponent<QuoridorMoveHints>();
+            if (GetComponent<QuoridorMoveAdvisor>() == null) gameObject.AddComponent<QuoridorMoveAdvisor>(); // PVE: H 키로 AI 추천
 
             // PlayerMovement reads keys only through the input source: keyboard, or the recorded keys in a replay
             if (ReplaySession.IsReplaying)

@@ -369,6 +369,12 @@ public class PlayerMovement : MonoBehaviour
         return board;
     }
 
+    // 현재 씬의 보드 상태 (AI 추천 표시용)
+    public QuoridorBoard BuildBoardSnapshot()
+    {
+        return BuildBoardFromScene(FindOpponent());
+    }
+
     // QuoridorBoard 의 행동 번호를 실제 게임 동작으로 실행한다. 성공하면 true (턴도 넘어감)
     bool ExecuteBoardAction(QuoridorBoard board, int me, int action)
     {
