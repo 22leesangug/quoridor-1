@@ -5,11 +5,14 @@ using UnityEngine;
 
 // PVE 에서 사람(Player 1)에게 강화학습 모델이 고른 수를 추천한다.
 // H 키를 누르면 현재 보드를 Player 1 시점으로 모델에 물어보고, 그 수를 노란색으로 표시만 한다 (실제로 두지는 않음).
+// 추천 이유는 계산한 사실(최단 거리 변화 등)로 만들고, API 키가 있으면 QuoridorHintLLM 이 문장을 다듬는다.
+// F2 키로 API 키 입력 창을 연다 (입력한 키는 이 PC 의 저장 폴더에만 저장).
 // 보드를 바꾸지 않으므로 행동 로그(리플레이)에는 기록하지 않는다.
 // GameManager 가 자동으로 붙인다.
 public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
 {
     public const KeyCode HintKey = KeyCode.H;
+    public const KeyCode ApiKeyDialogKey = KeyCode.F2;
 
     private const float DecisionTimeout = 3f;  // 이 시간 안에 모델의 답이 오지 않으면 포기
     private const float CellMarkerY = 1.06f;   // 초록 이동 화살표(1.08) 바로 아래
@@ -22,6 +25,16 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
     private float waitedSeconds;
     private bool showing;
     private string message = "";
+    private string explanation = "";   // 추천 이유 (템플릿 문장, API 응답이 오면 그 문장으로 교체)
+    private bool explaining;           // API 응답을 기다리는 중
+    private int requestId;             // 늦게 도착한 응답을 버리기 위한 번호
+
+    // API 키 입력 창
+    private bool dialogOpen;
+    private string keyInput = "";
+    private string dialogStatus = "";
+    private bool dialogTesting;
+    private int dialogTestId;
 
     private GameObject cellMarker;
     private GameObject wallMarker;
@@ -72,6 +85,19 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
     // ---------------------------------------------------------
     void Update()
     {
+        if (dialogOpen)
+        {
+            // ESC: 창만 닫는다 (같은 키로 게임 메뉴가 열리므로 일시정지는 메뉴가 이어받는다)
+            if (Input.GetKeyDown(KeyCode.Escape)) dialogOpen = false;
+            return;
+        }
+
+        if (CanConfigure() && Input.GetKeyDown(ApiKeyDialogKey))
+        {
+            OpenDialog();
+            return;
+        }
+
         if (!CanAdvise())
         {
             // 차례가 넘어가거나 메뉴를 열면 추천을 지운다
@@ -154,6 +180,8 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
     // ---------------------------------------------------------
     void Show(int action)
     {
+        string actionText;
+
         if (QuoridorBoard.IsPawnAction(action))
         {
             int tx, ty;
@@ -166,7 +194,8 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
             EnsureCellMarker();
             cellMarker.transform.position = new Vector3(QuoridorBoard.CellToWorld(tx), CellMarkerY, QuoridorBoard.CellToWorld(ty));
             cellMarker.SetActive(true);
-            message = "AI 추천: 말을 " + DescribeMove(tx - board.pawnX[0], ty - board.pawnY[0]) + " (노란 칸)";
+            actionText = "말을 " + DescribeMove(tx - board.pawnX[0], ty - board.pawnY[0]);
+            message = "AI 추천: " + actionText + " (노란 칸)";
         }
         else
         {
@@ -183,11 +212,35 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
             wallMarker.transform.position = new Vector3(QuoridorBoard.WallIndexToWorld(wx), WallY, QuoridorBoard.WallIndexToWorld(wy));
             wallMarker.transform.rotation = horizontal ? Quaternion.Euler(90, 90, 0) : Quaternion.Euler(90, 0, 0);
             wallMarker.SetActive(true);
-            message = "AI 추천: " + (horizontal ? "가로" : "세로") + " 벽 설치 (노란 벽)";
+            actionText = (horizontal ? "가로" : "세로") + " 벽 설치";
+            message = "AI 추천: " + actionText + " (노란 벽)";
         }
 
         SuggestedAction = action;
         showing = true;
+        Explain(action, actionText);
+    }
+
+    // 추천 이유: 계산한 사실로 만든 문장을 바로 보여주고, API 키가 있으면 더 자연스러운 설명으로 바꾼다
+    void Explain(int action, string actionText)
+    {
+        PlayerMovement human = Human();
+        QuoridorBoard after = (human != null) ? human.BuildBoardSnapshot() : null;
+        if (after == null || !after.Apply(0, action)) return;
+
+        QuoridorHintFacts facts = QuoridorHintFacts.Build(board, after, 0, action, actionText);
+        explanation = facts.TemplateSentence();
+
+        if (!QuoridorHintLLM.HasApiKey) return;
+
+        int id = requestId;
+        explaining = true;
+        StartCoroutine(QuoridorHintLLM.Explain(facts, text =>
+        {
+            if (id != requestId) return; // 그 사이에 추천이 지워졌거나 바뀜
+            explaining = false;
+            if (!string.IsNullOrEmpty(text)) explanation = text; // 실패하면 템플릿 문장을 그대로 둔다
+        }));
     }
 
     // Player 1 기준: +y 가 앞(W), +x 가 오른쪽(D)
@@ -208,6 +261,9 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
         showing = false;
         SuggestedAction = -1;
         message = "";
+        explanation = "";
+        explaining = false;
+        requestId++;
         if (cellMarker != null) cellMarker.SetActive(false);
         if (wallMarker != null) wallMarker.SetActive(false);
     }
@@ -288,12 +344,19 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
     // ---------------------------------------------------------
     void OnGUI()
     {
+        if (dialogOpen)
+        {
+            DrawDialog();
+            return;
+        }
         if (!CanAdvise()) return;
 
         GUIStyle style = new GUIStyle(GUI.skin.label);
         style.font = QuoridorUIFont.Get();
         style.fontSize = 21;
         style.fontStyle = FontStyle.Bold;
+        style.wordWrap = true;
+        style.alignment = TextAnchor.UpperLeft;
         style.normal.textColor = showing ? HintColor : Color.white;
 
         Matrix4x4 oldMatrix = GUI.matrix;
@@ -302,8 +365,145 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
 
         // Player 1 정보(왼쪽 위) 바로 아래
         string text = message.Length > 0 ? message : "H: AI 추천 보기";
+        if (showing && explanation.Length > 0) text += "\n" + explanation + (explaining ? " …" : "");
         if (showing) text += "\nH: 추천 숨기기";
-        GUI.Label(new Rect(30, 140, 520, 70), text, style);
+        else if (message.Length == 0)
+            text += QuoridorHintLLM.HasApiKey ? "\nF2: API 키 설정" : "\nF2: API 키를 넣으면 AI가 이유를 설명해 줍니다";
+        GUI.Label(new Rect(30, 140, 560, 220), text, style);
+
+        GUI.matrix = oldMatrix;
+    }
+
+    // ---------------------------------------------------------
+    // API 키 입력 창 (F2)
+    // ---------------------------------------------------------
+
+    // PVE 게임이 진행 중이고 다른 메뉴가 열려 있지 않을 때만 연다
+    bool CanConfigure()
+    {
+        GameManager gm = GameManager.Instance;
+        if (gm == null || ReplaySession.IsReplaying) return false;
+        if (gm.gameMode != GameManager.GameMode.PVE) return false;
+        return !gm.IsGameEnded && !gm.isPaused;
+    }
+
+    void OpenDialog()
+    {
+        Clear();
+        dialogOpen = true;
+        keyInput = "";
+        dialogTesting = false;
+        dialogStatus = QuoridorHintLLM.HasApiKey
+            ? "저장된 키가 있습니다 (" + QuoridorHintLLM.KeySource + "). 새 키를 넣으면 바뀝니다."
+            : "키가 없습니다. 아래에 붙여 넣으세요 (Ctrl+V).";
+        GameManager.Instance.SetPaused(true); // 입력하는 동안 게임과 타이머를 멈춘다
+    }
+
+    void CloseDialog()
+    {
+        dialogOpen = false;
+        dialogTestId++;
+        if (GameManager.Instance != null) GameManager.Instance.SetPaused(false);
+    }
+
+    // 키를 저장하고, 실제로 한 번 호출해서 동작하는지 확인한다
+    void SaveAndTest()
+    {
+        string key = keyInput.Trim();
+        if (key.Length > 0)
+        {
+            string error = QuoridorHintLLM.SaveApiKey(key);
+            if (error != null)
+            {
+                dialogStatus = "저장 실패: " + error;
+                return;
+            }
+            keyInput = "";
+        }
+
+        if (!QuoridorHintLLM.HasApiKey)
+        {
+            dialogStatus = "키를 입력해 주세요.";
+            return;
+        }
+
+        // 예시 상황으로 한 번 요청
+        QuoridorHintFacts sample = new QuoridorHintFacts();
+        sample.actionText = "말을 앞으로 이동";
+        sample.myBefore = 6; sample.myAfter = 5;
+        sample.oppBefore = 7; sample.oppAfter = 7;
+        sample.myWalls = 10; sample.oppWalls = 9;
+
+        int id = ++dialogTestId;
+        dialogTesting = true;
+        dialogStatus = "연결 확인 중...";
+        StartCoroutine(QuoridorHintLLM.Explain(sample, text =>
+        {
+            if (id != dialogTestId) return;
+            dialogTesting = false;
+            dialogStatus = !string.IsNullOrEmpty(text)
+                ? "연결 성공! 이제 H 키를 누르면 AI가 이유를 설명합니다.\n예시 응답: " + text
+                : "연결 실패: " + QuoridorHintLLM.LastError;
+        }));
+    }
+
+    void DrawDialog()
+    {
+        GUI.depth = -20;
+
+        Matrix4x4 oldMatrix = GUI.matrix;
+        float scale = Mathf.Min(Screen.height / 1080f, Screen.width / 960f);
+        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
+        float width = Screen.width / scale, height = Screen.height / scale;
+
+        Font font = QuoridorUIFont.Get();
+        GUIStyle label = new GUIStyle(GUI.skin.label) { font = font, fontSize = 22, wordWrap = true };
+        label.normal.textColor = Color.white;
+        GUIStyle title = new GUIStyle(label) { fontSize = 30, fontStyle = FontStyle.Bold };
+        GUIStyle field = new GUIStyle(GUI.skin.textField) { font = font, fontSize = 22 };
+        GUIStyle button = new GUIStyle(GUI.skin.button) { font = font, fontSize = 22 };
+
+        // 화면 전체를 어둡게, 가운데에 창
+        Color oldColor = GUI.color;
+        GUI.color = new Color(0f, 0f, 0f, 0.75f);
+        GUI.DrawTexture(new Rect(0, 0, width, height), Texture2D.whiteTexture);
+        GUI.color = oldColor;
+
+        const float w = 820f, h = 470f;
+        Rect box = new Rect((width - w) / 2f, (height - h) / 2f, w, h);
+        GUI.Box(box, GUIContent.none);
+        GUI.Box(box, GUIContent.none);
+
+        float x = box.x + 30f, y = box.y + 25f, inner = w - 60f;
+        GUI.Label(new Rect(x, y, inner, 40), "AI 설명용 Claude API 키", title);
+        y += 50;
+        GUI.Label(new Rect(x, y, inner, 70),
+            "키를 넣으면 추천 수의 이유를 AI가 문장으로 설명합니다. 키는 이 PC에만 저장되고 게임 파일이나 저장소에는 들어가지 않습니다.", label);
+        y += 80;
+
+        GUI.SetNextControlName("ApiKeyField");
+        keyInput = GUI.PasswordField(new Rect(x, y, inner, 40), keyInput, '*', 300, field);
+        if (keyInput.Length == 0 && Event.current.type == EventType.Repaint) GUI.FocusControl("ApiKeyField");
+        y += 55;
+
+        GUI.enabled = !dialogTesting;
+        if (GUI.Button(new Rect(x, y, 300, 46), "저장하고 연결 확인", button)) SaveAndTest();
+        if (GUI.Button(new Rect(x + 315, y, 200, 46), "저장된 키 삭제", button))
+        {
+            QuoridorHintLLM.DeleteApiKey();
+            dialogStatus = QuoridorHintLLM.HasApiKey
+                ? "환경 변수 ANTHROPIC_API_KEY 의 키는 여기서 지울 수 없습니다."
+                : "키를 삭제했습니다.";
+        }
+        GUI.enabled = true;
+        if (GUI.Button(new Rect(x + inner - 160, y, 160, 46), "닫기", button)) CloseDialog();
+        y += 62;
+
+        GUI.Label(new Rect(x, y, inner, 130), dialogStatus, label);
+
+        GUIStyle small = new GUIStyle(label) { fontSize = 16 };
+        small.normal.textColor = new Color(0.75f, 0.75f, 0.75f);
+        GUI.Label(new Rect(x, box.yMax - 50, inner, 40), "저장 위치: " + QuoridorHintLLM.KeyFilePath, small);
 
         GUI.matrix = oldMatrix;
     }
