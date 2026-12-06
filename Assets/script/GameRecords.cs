@@ -42,14 +42,14 @@ public static class GameRecords
         return new List<GameRecord>();
     }
 
-    public static void Add(GameManager.GameMode mode, string winner, string reason, float playTime)
+    public static void Add(GameManager.GameMode mode, string winner, string reason, float playTime, GameSettings.AIDifficulty? difficulty = null)
     {
         List<GameRecord> items = Load();
 
         GameRecord record = new GameRecord();
         record.date = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
         record.mode = mode.ToString();
-        record.difficulty = (mode == GameManager.GameMode.PVE) ? GameSettings.Difficulty.ToString() : "";
+        record.difficulty = (mode == GameManager.GameMode.PVE) ? (difficulty ?? GameSettings.Difficulty).ToString() : "";
         record.winner = winner;
         record.reason = reason;
         record.playTime = Mathf.Max(0f, playTime);

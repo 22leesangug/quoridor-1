@@ -2,9 +2,10 @@
 
 // 게임 중 메뉴(일시정지/항복/나가기)와 게임 종료 결과 창을 그리는 UI.
 // GameManager가 Awake에서 자동으로 붙이므로 씬에 따로 배치할 필요가 없다.
+[DefaultExecutionOrder(-200)]
 public class GameMenuUI : MonoBehaviour
 {
-    private enum Panel { None, Pause, ConfirmSurrender }
+    private enum Panel { None, Pause, ConfirmSurrender, Settings }
 
     private const float RefHeight = 1080f; // 이 높이를 기준으로 화면 크기에 맞춰 확대/축소
 
@@ -15,6 +16,9 @@ public class GameMenuUI : MonoBehaviour
     private GUIStyle titleStyle;
     private GUIStyle textStyle;
     private GUIStyle buttonStyle;
+    private string playMinutes;
+    private int firstPlayer;
+    private int difficulty;
 
     void Update()
     {
@@ -24,13 +28,19 @@ public class GameMenuUI : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             if (panel == Panel.None) OpenPanel(Panel.Pause);
-            else if (panel == Panel.ConfirmSurrender) OpenPanel(Panel.Pause);
+            else if (panel == Panel.ConfirmSurrender || panel == Panel.Settings) OpenPanel(Panel.Pause);
             else ClosePanel();
         }
     }
 
     void OpenPanel(Panel p)
     {
+        if (p == Panel.Settings)
+        {
+            playMinutes = GameSettings.PlayTimeMinutes.ToString();
+            firstPlayer = GameSettings.FirstPlayer;
+            difficulty = (int)GameSettings.Difficulty;
+        }
         panel = p;
         GameManager.Instance.SetPaused(true);
     }
@@ -49,10 +59,10 @@ public class GameMenuUI : MonoBehaviour
         EnsureStyles();
         GUI.depth = -10; // 플레이어 정보 HUD보다 위에 그린다
 
-        float scale = Screen.height / RefHeight;
+        float scale = Mathf.Min(Screen.height / RefHeight, Screen.width / 720f);
         float vw = Screen.width / scale;
         Matrix4x4 oldMatrix = GUI.matrix;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+        GUI.matrix = Matrix4x4.TRS(new Vector3(0, (Screen.height - RefHeight * scale) / 2f, 0), Quaternion.identity, new Vector3(scale, scale, 1f));
 
         if (gm.IsGameEnded)
         {
@@ -65,6 +75,10 @@ public class GameMenuUI : MonoBehaviour
         else if (panel == Panel.ConfirmSurrender)
         {
             DrawConfirmSurrender(gm, vw);
+        }
+        else if (panel == Panel.Settings)
+        {
+            DrawSettings(vw);
         }
         else
         {
@@ -105,16 +119,46 @@ public class GameMenuUI : MonoBehaviour
     // ---------------------------------------------------------
     void DrawPause(GameManager gm, float vw)
     {
-        Rect r = BeginPanel(vw, 600f, 590f);
+        Rect r = BeginPanel(vw, 600f, 675f);
 
         GUI.Label(new Rect(r.x, r.y + 30f, r.width, 70f), "일시정지", titleStyle);
 
         float bx = r.x + 100f, bw = r.width - 200f;
         if (GUI.Button(new Rect(bx, r.y + 130f, bw, 65f), "계속하기", buttonStyle)) ClosePanel();
-        if (GUI.Button(new Rect(bx, r.y + 215f, bw, 65f), "항복", buttonStyle)) panel = Panel.ConfirmSurrender;
-        if (GUI.Button(new Rect(bx, r.y + 300f, bw, 65f), "다시 시작", buttonStyle)) gm.RestartGame();
-        if (GUI.Button(new Rect(bx, r.y + 385f, bw, 65f), "메인 화면으로", buttonStyle)) gm.GoToMainMenu();
-        if (GUI.Button(new Rect(bx, r.y + 470f, bw, 65f), "게임 종료", buttonStyle)) gm.QuitGame();
+        if (GUI.Button(new Rect(bx, r.y + 215f, bw, 65f), "환경설정", buttonStyle)) OpenPanel(Panel.Settings);
+        if (GUI.Button(new Rect(bx, r.y + 300f, bw, 65f), "항복", buttonStyle)) panel = Panel.ConfirmSurrender;
+        if (GUI.Button(new Rect(bx, r.y + 385f, bw, 65f), "다시 시작", buttonStyle)) gm.RestartGame();
+        if (GUI.Button(new Rect(bx, r.y + 470f, bw, 65f), "메인 화면으로", buttonStyle)) gm.GoToMainMenu();
+        if (GUI.Button(new Rect(bx, r.y + 555f, bw, 65f), "게임 종료", buttonStyle)) gm.QuitGame();
+    }
+
+    void DrawSettings(float vw)
+    {
+        Rect r = BeginPanel(vw, 660f, 630f);
+        GUI.Label(new Rect(r.x, r.y + 20, r.width, 65), "환경설정", titleStyle);
+        GUI.Label(new Rect(r.x, r.y + 95, r.width, 45), "변경 사항은 다음 대전부터 적용됩니다.", textStyle);
+        GUI.Label(new Rect(r.x + 30, r.y + 165, 260, 55), "선공 플레이어", textStyle);
+        firstPlayer = GUI.SelectionGrid(new Rect(r.x + 300, r.y + 165, 330, 55), firstPlayer - 1,
+            new[] { "Player 1", "Player 2" }, 2, buttonStyle) + 1;
+        GUI.Label(new Rect(r.x + 30, r.y + 245, 260, 55), "제한 시간 (1~60분)", textStyle);
+        playMinutes = GUI.TextField(new Rect(r.x + 300, r.y + 245, 330, 55), playMinutes, 3, buttonStyle);
+        GUI.Label(new Rect(r.x + 30, r.y + 325, 260, 55), "AI 난이도", textStyle);
+        difficulty = GUI.SelectionGrid(new Rect(r.x + 300, r.y + 325, 330, 55), difficulty,
+            new[] { "초급", "중급", "고급" }, 3, buttonStyle);
+        if (GUI.Button(new Rect(r.x + 80, r.y + 395, 500, 40),
+            Screen.fullScreen ? "창 모드로 전환 (F11)" : "전체화면으로 전환 (F11)", buttonStyle))
+            QuoridorDisplay.Toggle();
+        if (GUI.Button(new Rect(r.x + 80, r.y + 450, 500, 60), "저장 후 돌아가기", buttonStyle))
+        {
+            int minutes;
+            if (!int.TryParse(playMinutes, out minutes)) minutes = GameSettings.PlayTimeMinutes;
+            GameSettings.PlayTimeMinutes = minutes;
+            GameSettings.FirstPlayer = firstPlayer;
+            GameSettings.Difficulty = (GameSettings.AIDifficulty)difficulty;
+            GameSettings.Save();
+            panel = Panel.Pause;
+        }
+        if (GUI.Button(new Rect(r.x + 80, r.y + 530, 500, 60), "취소 (ESC)", buttonStyle)) panel = Panel.Pause;
     }
 
     // ---------------------------------------------------------
@@ -159,17 +203,20 @@ public class GameMenuUI : MonoBehaviour
         if (titleStyle != null) return;
 
         titleStyle = new GUIStyle(GUI.skin.label);
+        titleStyle.font = QuoridorUIFont.Get();
         titleStyle.fontSize = 48;
         titleStyle.fontStyle = FontStyle.Bold;
         titleStyle.alignment = TextAnchor.MiddleCenter;
         titleStyle.normal.textColor = Color.white;
 
         textStyle = new GUIStyle(GUI.skin.label);
+        textStyle.font = QuoridorUIFont.Get();
         textStyle.fontSize = 26;
         textStyle.alignment = TextAnchor.MiddleCenter;
         textStyle.normal.textColor = new Color(0.85f, 0.85f, 0.85f);
 
         buttonStyle = new GUIStyle(GUI.skin.button);
+        buttonStyle.font = QuoridorUIFont.Get();
         buttonStyle.fontSize = 26;
         buttonStyle.fontStyle = FontStyle.Bold;
     }
@@ -181,5 +228,11 @@ public class GameMenuUI : MonoBehaviour
         t.Apply();
         t.hideFlags = HideFlags.HideAndDontSave;
         return t;
+    }
+
+    void OnDestroy()
+    {
+        if (dimTex != null) Destroy(dimTex);
+        if (panelTex != null) Destroy(panelTex);
     }
 }

@@ -154,11 +154,11 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 297742483}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -500, y: 480}
-  m_SizeDelta: {x: 200, y: 50}
-  m_Pivot: {x: 0.5, y: 0.5}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 180, y: -40}
+  m_SizeDelta: {x: 1000, y: 100}
+  m_Pivot: {x: 0, y: 1}
 --- !u!114 &201227716
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -179,7 +179,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Quorido Rule
+  m_text: Quoridor Rule
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -402,8 +402,6 @@ GameObject:
   - component: {fileID: 297742482}
   - component: {fileID: 297742481}
   - component: {fileID: 297742480}
-  - component: {fileID: 297742485}
-  - component: {fileID: 297742484}
   m_Layer: 0
   m_Name: RuleCanvas
   m_TagString: Untagged
@@ -440,11 +438,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0cd44c1031e13a943bb63640046fad76, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_UiScaleMode: 0
+  m_UiScaleMode: 1
   m_ReferencePixelsPerUnit: 100
   m_ScaleFactor: 1
-  m_ReferenceResolution: {x: 800, y: 600}
-  m_ScreenMatchMode: 0
+  m_ReferenceResolution: {x: 1920, y: 1080}
+  m_ScreenMatchMode: 1
   m_MatchWidthOrHeight: 0
   m_PhysicalUnit: 3
   m_FallbackScreenDPI: 96
@@ -499,31 +497,6 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 0}
---- !u!114 &297742484
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 297742479}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 32f72be9a0b3d5649932d3a816ea92a4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
---- !u!114 &297742485
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 297742479}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b7c0529dc6495cc43af41dae5a20b063, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  sceneChanger: {fileID: 297742484}
 --- !u!1 &350608401
 GameObject:
   m_ObjectHideFlags: 0
@@ -930,20 +903,23 @@ MonoBehaviour:
       \uC5C6\uC2B5\uB2C8\uB2E4. \uBCBD 10\uAC1C\uB97C \uBAA8\uB450 \uC4F0\uBA74 \uB9D0
       \uC774\uB3D9\uB9CC \uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4."
   - title: "\uC870\uC791 \uBC29\uBC95\uACFC \uC81C\uD55C \uC2DC\uAC04"
-    body: "\u2022 Player 1 : W A S D        \u2022 Player 2 : \uBC29\uD5A5\uD0A4
-      (PVE\uC5D0\uC11C\uB294 AI\uAC00 \uC870\uC885)\n\u2022 Tab : \uB9D0 \uC774\uB3D9
-      \uBAA8\uB4DC\uC640 \uBCBD \uC124\uCE58 \uBAA8\uB4DC\uB97C \uC804\uD658\uD569\uB2C8\uB2E4.\n\u2022
-      \uBCBD \uC124\uCE58 \uBAA8\uB4DC : \uC774\uB3D9 \uD0A4\uB97C \uB204\uB974\uBA74
-      \uBCBD\uC774 \uADF8 \uBC29\uD5A5 \uCD95\uC73C\uB85C \uD68C\uC804\uD558\uACE0,
-      \uAC19\uC740 \uCD95\uC758 \uD0A4\uB97C \uB2E4\uC2DC \uB204\uB974\uBA74 \uD55C
-      \uCE78 \uC774\uB3D9\uD569\uB2C8\uB2E4. Space \uD0A4\uB85C \uC124\uCE58\uD569\uB2C8\uB2E4.\n\u2022
-      ESC : \uBA54\uB274 (\uACC4\uC18D\uD558\uAE30 / \uD56D\uBCF5 / \uB2E4\uC2DC
-      \uC2DC\uC791 / \uBA54\uC778 \uD654\uBA74\uC73C\uB85C)\n\n\u2022 \uD50C\uB808\uC774\uC5B4\uB9C8\uB2E4
-      \uC81C\uD55C \uC2DC\uAC04\uC774 \uC788\uACE0, \uC790\uAE30 \uCC28\uB840\uC77C
-      \uB54C\uB9CC \uC2DC\uAC04\uC774 \uC904\uC5B4\uB4ED\uB2C8\uB2E4. \uC2DC\uAC04\uC774
-      0\uC774 \uB418\uBA74 \uD328\uBC30\uD569\uB2C8\uB2E4.\n\u2022 \uC81C\uD55C \uC2DC\uAC04,
-      \uC120\uACF5, AI \uB09C\uC774\uB3C4\uB294 \uBA54\uC778 \uD654\uBA74\uC758 Setting\uC5D0\uC11C
-      \uBC14\uAFC0 \uC218 \uC788\uC2B5\uB2C8\uB2E4."
+    body: "\u2022 Player 1: WASD / Player 2: \uBC29\uD5A5\uD0A4. \uCD08\uB85D\uC0C9
+      \uC774\uB3D9 \uD654\uC0B4\uD45C\uC744 \uD074\uB9AD\uD574\uB3C4 \uC774\uB3D9\uD569\uB2C8\uB2E4.\n\u2022
+      \uC0C1\uB300 \uB4A4\uAC00 \uB9C9\uD788\uBA74 \uB300\uAC01\uC120 \uC774\uB3D9
+      \uAC00\uB2A5\uD55C \uCE78\uB3C4 \uD45C\uC2DC\uB429\uB2C8\uB2E4.\n\u2022 Tab:
+      \uBCBD \uBC30\uCE58 / \uB9D0 \uC774\uB3D9. \uBCBD \uBC30\uCE58 \uC911 Tab \uB610\uB294
+      Backspace\uB85C \uCDE8\uC18C\uD558\uBA74 \uD22C\uBA85\uD55C \uBBF8\uB9AC\uBCF4\uAE30\uC640
+      \uC704\uCE58\xB7\uD68C\uC804\uC744 \uBCF4\uAD00\uD569\uB2C8\uB2E4. \uB2E4\uC2DC
+      Tab\uC73C\uB85C \uC774\uC5B4\uC11C \uBC30\uCE58\uD569\uB2C8\uB2E4.\n\u2022
+      \uBCBD \uBC30\uCE58: \uC774\uB3D9 \uD0A4\uB85C \uD68C\uC804\xB7\uC774\uB3D9,
+      Space\uB85C \uC124\uCE58\uD569\uB2C8\uB2E4. \uBBF8\uB9AC\uBCF4\uAE30\uB294
+      \uAE38\uC744 \uB9C9\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.\n\u2022 ESC: \uACC4\uC18D\uD558\uAE30
+      / \uD658\uACBD\uC124\uC815 / \uD56D\uBCF5 / \uB2E4\uC2DC \uC2DC\uC791 / \uBA54\uC778
+      \uD654\uBA74 / \uC885\uB8CC\n\n\u2022 \uC790\uAE30 \uCC28\uB840\uC5D0\uB9CC
+      \uC2DC\uAC04\uC774 \uC904\uC5B4\uB4E4\uBA70, 0\uC774 \uB418\uBA74 \uD328\uBC30\uD569\uB2C8\uB2E4.\n\u2022
+      \uC120\uACF5\xB7\uC2DC\uAC04\xB7\uB09C\uC774\uB3C4\uB294 Setting \uB610\uB294
+      ESC \uD658\uACBD\uC124\uC815\uC5D0\uC11C \uC120\uD0DD\uD569\uB2C8\uB2E4. \uBCC0\uACBD\uC740
+      \uB2E4\uC74C \uB300\uC804\uBD80\uD130 \uC801\uC6A9\uB429\uB2C8\uB2E4."
 --- !u!4 &678835529
 Transform:
   m_ObjectHideFlags: 0

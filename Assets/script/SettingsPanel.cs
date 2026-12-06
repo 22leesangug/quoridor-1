@@ -48,12 +48,13 @@ public class SettingsPanel : MonoBehaviour
     void LoadToUI()
     {
         // 토글 그룹은 켜진 토글을 끌 수 없으므로, 켤 것을 먼저 켠다.
-        SelectToggle(GameSettings.FirstPlayer == 2 ? firstPlayer2Toggle : firstPlayer1Toggle);
+        SelectToggle(GameSettings.FirstPlayer == 2 ? firstPlayer2Toggle : firstPlayer1Toggle,
+            firstPlayer1Toggle, firstPlayer2Toggle);
 
         GameSettings.AIDifficulty difficulty = GameSettings.Difficulty;
-        if (difficulty == GameSettings.AIDifficulty.Beginner) SelectToggle(beginnerToggle);
-        else if (difficulty == GameSettings.AIDifficulty.Hard) SelectToggle(hardToggle);
-        else SelectToggle(normalToggle);
+        Toggle selected = difficulty == GameSettings.AIDifficulty.Beginner ? beginnerToggle :
+            difficulty == GameSettings.AIDifficulty.Hard ? hardToggle : normalToggle;
+        SelectToggle(selected, beginnerToggle, normalToggle, hardToggle);
 
         if (playTimeInput != null) playTimeInput.text = GameSettings.PlayTimeMinutes.ToString();
     }
@@ -85,8 +86,17 @@ public class SettingsPanel : MonoBehaviour
         return Mathf.Clamp(minutes, GameSettings.MinPlayTimeMinutes, GameSettings.MaxPlayTimeMinutes);
     }
 
-    static void SelectToggle(Toggle toggle)
+    static void SelectToggle(Toggle selected, params Toggle[] toggles)
     {
-        if (toggle != null) toggle.isOn = true;
+        if (selected == null) return;
+        // The parent's OnEnable runs before child toggles register with their group.
+        // Explicitly clear every toggle so serialized defaults cannot override the saved choice.
+        ToggleGroup group = selected.group;
+        bool allowSwitchOff = group != null && group.allowSwitchOff;
+        if (group != null) group.allowSwitchOff = true;
+        foreach (Toggle toggle in toggles)
+            if (toggle != null) toggle.SetIsOnWithoutNotify(false);
+        selected.SetIsOnWithoutNotify(true);
+        if (group != null) group.allowSwitchOff = allowSwitchOff;
     }
 }

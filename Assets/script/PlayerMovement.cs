@@ -36,6 +36,13 @@ public class PlayerMovement : MonoBehaviour
     private Vector3 targetPosition;
     private bool isWallMode = false;
     private Renderer ghostRenderer;
+    private bool hasWallDraft;
+    private Material parkedWallMaterial;
+    public bool IsWallMode => isWallMode;
+    public bool CanShowMoveHints => GameManager.Instance != null && !GameManager.Instance.IsGameEnded &&
+        !GameManager.Instance.isPaused && IsMyTurnNow() && !isWallMode &&
+        !(GameManager.Instance.gameMode == GameManager.GameMode.PVE && playerNumber == 2) &&
+        Vector3.Distance(transform.position, targetPosition) <= .05f;
 
     // AI 관련 변수
     private bool isAIThinking = false;
@@ -77,9 +84,12 @@ public class PlayerMovement : MonoBehaviour
 
     void Update()
     {
+        if (GameManager.Instance == null) return;
         // GameManager에서 게임 종료 여부 확인
         if (GameManager.Instance.isTimeOver)
         {
+            isWallMode = false;
+            if (ghostWall != null) ghostWall.SetActive(false);
             // 게임이 끝나도 마지막 이동 애니메이션은 마무리한다
             MovePlayerSmoothly();
             FixRotation();
@@ -115,6 +125,7 @@ public class PlayerMovement : MonoBehaviour
 
         // 🎮 사람 플레이어 입력 처리
         if (Input.GetKeyDown(KeyCode.Tab)) ToggleMode();
+        else if (isWallMode && Input.GetKeyDown(KeyCode.Backspace)) CancelWallPreview();
 
         if (isWallMode)
         {
@@ -139,16 +150,24 @@ public class PlayerMovement : MonoBehaviour
     // =========================================================
     void OnGUI()
     {
+        if (GameManager.Instance == null) return;
         // 폰트 스타일 설정
         GUIStyle style = new GUIStyle(GUI.skin.label);
         style.fontSize = 25;
         style.fontStyle = FontStyle.Bold;
+        style.font = QuoridorUIFont.Get();
 
         // 시간은 GameManager에서 가져옴
         float myTimer = (playerNumber == 1) ? GameManager.Instance.p1Timer : GameManager.Instance.p2Timer;
         string timeStr = string.Format("{0:00}:{1:00}", Mathf.FloorToInt(myTimer / 60), Mathf.FloorToInt(myTimer % 60));
 
-        string infoText = $"Player {playerNumber}\n⏳ {timeStr}\n🧱 Walls: {remainingWalls}";
+        bool active = IsMyTurnNow() && !GameManager.Instance.IsGameEnded;
+        string infoText = $"Player {playerNumber}" + (active ? "  [내 차례]" : "") +
+            $"\n시간: {timeStr}\n벽: {remainingWalls}";
+        Matrix4x4 oldMatrix = GUI.matrix;
+        float scale = Mathf.Min(Screen.height / 1080f, Screen.width / 960f);
+        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
+        float width = Screen.width / scale;
 
         // 플레이어별 위치 및 색상 설정 (둘 다 하얀색으로 통일)
         if (playerNumber == 1)
@@ -159,8 +178,17 @@ public class PlayerMovement : MonoBehaviour
         else if (playerNumber == 2)
         {
             style.normal.textColor = Color.white;
-            GUI.Label(new Rect(Screen.width - 200, 30, 300, 100), infoText, style);
+            GUI.Label(new Rect(width - 330, 30, 300, 100), infoText, style);
         }
+        if (playerNumber == 1 && !GameManager.Instance.IsGameEnded && !GameManager.Instance.isPaused)
+        {
+            style.fontSize = 21;
+            style.alignment = TextAnchor.LowerCenter;
+            style.wordWrap = true;
+            GUI.Label(new Rect(20, Screen.height / scale - 70, width - 40, 60),
+                "초록 화살표 클릭 / WASD·방향키  |  Tab: 벽/말  |  Backspace: 배치 취소  |  Space: 설치  |  ESC: 메뉴", style);
+        }
+        GUI.matrix = oldMatrix;
     }
 
     // =========================================================
@@ -192,7 +220,7 @@ public class PlayerMovement : MonoBehaviour
         int oppDist = GetBFSPathDistance(opponent.transform.position, opponent.playerNumber);
 
         // 2. 전략 수립 및 벽 설치 시도 (Setting에서 고른 난이도에 따라 달라짐)
-        GameSettings.AIDifficulty difficulty = GameSettings.Difficulty;
+        GameSettings.AIDifficulty difficulty = GameManager.Instance.matchDifficulty;
         bool actionDone = false;
 
         if (difficulty == GameSettings.AIDifficulty.Hard)
@@ -637,24 +665,57 @@ public class PlayerMovement : MonoBehaviour
             ghostWall.SetActive(true);
             if (ghostRenderer != null) ghostRenderer.enabled = true;
 
-            if (stockWalls.Count > 0)
+            if (!hasWallDraft)
             {
-                ghostWall.transform.position = stockWalls[0].transform.position;
-                ghostWall.transform.rotation = stockWalls[0].transform.rotation;
-            }
-            else
-            {
-                ghostWall.transform.position = new Vector3(Mathf.Round(transform.position.x), 0, Mathf.Round(transform.position.z));
+                int wx = Mathf.Clamp(QuoridorBoard.WorldToWallIndex(targetPosition.x), 0, 7);
+                int wy = Mathf.Clamp(QuoridorBoard.WorldToWallIndex(targetPosition.z), 0, 7);
+                ghostWall.transform.position = new Vector3(QuoridorBoard.WallIndexToWorld(wx), WallPlacementY, QuoridorBoard.WallIndexToWorld(wy));
                 ghostWall.transform.rotation = Quaternion.Euler(90, 0, 0);
+                hasWallDraft = true;
             }
 
             UpdateGhostWallColor();
         }
         else
         {
-            isWallMode = false;
-            ghostWall.SetActive(false);
+            CancelWallPreview();
         }
+    }
+
+    // Keep the uncommitted preview, including rotation, without consuming a wall or a turn.
+    public void CancelWallPreview()
+    {
+        if (!isWallMode || ghostWall == null) return;
+        isWallMode = false;
+        hasWallDraft = true;
+        if (parkedWallMaterial == null)
+        {
+            parkedWallMaterial = new Material(blueTransparent);
+            parkedWallMaterial.color = new Color(.65f, .75f, .85f, .3f);
+        }
+        if (ghostRenderer != null) ghostRenderer.sharedMaterial = parkedWallMaterial;
+    }
+
+    public List<QuoridorBoard.PawnMove> GetLegalMoves()
+    {
+        var moves = new List<QuoridorBoard.PawnMove>();
+        var opponent = FindOpponent();
+        if (opponent != null) BuildBoardFromScene(opponent).GetPawnMoves(playerNumber - 1, moves);
+        return moves;
+    }
+
+    public bool TryMoveToCell(int x, int y)
+    {
+        if (!CanShowMoveHints) return false;
+        var board = BuildBoardFromScene(FindOpponent());
+        foreach (var move in GetLegalMoves())
+            if (move.x == x && move.y == y) return ExecuteBoardAction(board, playerNumber - 1, move.action);
+        return false;
+    }
+
+    void OnDestroy()
+    {
+        if (parkedWallMaterial != null) Destroy(parkedWallMaterial);
     }
 
     // =========================================================
@@ -662,80 +723,44 @@ public class PlayerMovement : MonoBehaviour
     // =========================================================
     void HandlePlayerMode()
     {
-        if (Vector3.Distance(transform.position, targetPosition) <= 0.05f)
+        if (!CanShowMoveHints) return;
+        Vector3 direction = GetInputDirection();
+        if (direction != Vector3.zero)
         {
-            transform.position = targetPosition;
-            Vector3 inputDir = GetInputDirection();
-
-            if (inputDir != Vector3.zero)
+            int action = direction.z > 0 ? 0 : direction.z < 0 ? 1 : direction.x > 0 ? 2 : 3;
+            var board = BuildBoardFromScene(FindOpponent());
+            int me = playerNumber - 1, other = 1 - me;
+            bool besideOpponent = direction.x != 0 ? board.pawnX[me] == board.pawnX[other] : board.pawnY[me] == board.pawnY[other];
+            if (besideOpponent)
+            foreach (var move in GetLegalMoves())
             {
-                if (TryDiagonalJump(inputDir)) return;
-
-                if (Physics.Raycast(transform.position, inputDir, out RaycastHit hit, moveDistance, obstacleLayer))
+                if (move.action < 8) continue;
+                if ((move.x - board.pawnX[me]) * direction.x + (move.y - board.pawnY[me]) * direction.z > 0)
                 {
-                    PlayerMovement otherPlayer = hit.collider.GetComponent<PlayerMovement>();
-
-                    if (otherPlayer != null)
-                    {
-                        if (!Physics.Raycast(otherPlayer.transform.position, inputDir, moveDistance, obstacleLayer))
-                        {
-                            Vector3 jumpPos = transform.position + (inputDir * moveDistance * 2);
-                            if (IsValidMapPosition(jumpPos))
-                            {
-                                targetPosition = jumpPos;
-                                CheckWinCondition();
-                                GameManager.Instance.SwitchTurn();
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    Vector3 nextPos = transform.position + (inputDir * moveDistance);
-                    if (IsValidMapPosition(nextPos))
-                    {
-                        targetPosition = nextPos;
-                        CheckWinCondition();
-                        GameManager.Instance.SwitchTurn();
-                    }
+                    ExecuteBoardAction(board, me, move.action);
+                    return;
                 }
             }
+            if (!ExecuteBoardAction(board, playerNumber - 1, action))
+                ExecuteBoardAction(board, playerNumber - 1, action + 4);
+            return;
         }
-    }
-
-    bool TryDiagonalJump(Vector3 inputDir)
-    {
-        Vector3[] dirs = { Vector3.forward, Vector3.back, Vector3.left, Vector3.right };
-
-        foreach (Vector3 neighborDir in dirs)
+        // Clicking a highlighted tile also makes diagonal jump choices unambiguous.
+        if (!Input.GetMouseButtonDown(0)) return;
+        Camera camera = playerNumber == 1 ? GameManager.Instance.cameraP1 : GameManager.Instance.cameraP2;
+        if (camera == null || !camera.pixelRect.Contains(Input.mousePosition)) return;
+        Ray ray = camera.ScreenPointToRay(Input.mousePosition);
+        if (!new Plane(Vector3.up, new Vector3(0, 1, 0)).Raycast(ray, out float distance)) return;
+        Vector3 point = ray.GetPoint(distance);
+        foreach (var move in GetLegalMoves())
         {
-            if (Mathf.Abs(Vector3.Dot(inputDir.normalized, neighborDir.normalized)) > 0.1f) continue;
-
-            if (Physics.Raycast(transform.position, neighborDir, out RaycastHit hit, moveDistance, obstacleLayer))
+            if (Mathf.Abs(point.x - QuoridorBoard.CellToWorld(move.x)) <= 5f &&
+                Mathf.Abs(point.z - QuoridorBoard.CellToWorld(move.y)) <= 5f)
             {
-                PlayerMovement otherPlayer = hit.collider.GetComponent<PlayerMovement>();
-                if (otherPlayer == null) continue;
-
-                // 상대 뒤가 벽이거나 보드 끝이면 대각선 이동 허용 (표준 쿼리도 규칙)
-                bool blockedBehind = Physics.Raycast(otherPlayer.transform.position, neighborDir, moveDistance, obstacleLayer)
-                    || !IsValidMapPosition(otherPlayer.transform.position + neighborDir * moveDistance);
-                if (blockedBehind)
-                {
-                    if (!Physics.Raycast(otherPlayer.transform.position, inputDir, moveDistance, obstacleLayer))
-                    {
-                        Vector3 diagTarget = otherPlayer.transform.position + (inputDir * moveDistance);
-                        if (IsValidMapPosition(diagTarget))
-                        {
-                            targetPosition = diagTarget;
-                            CheckWinCondition();
-                            GameManager.Instance.SwitchTurn();
-                            return true;
-                        }
-                    }
-                }
+                TryMoveToCell(move.x, move.y);
+                break;
             }
         }
-        return false;
     }
 
     bool IsValidMapPosition(Vector3 pos)
@@ -804,11 +829,24 @@ public class PlayerMovement : MonoBehaviour
         if (ghostRenderer == null) return;
         bool physicallyValid = IsValidPosition();
         bool pathValid = physicallyValid && !DoesWallBlockPath();
-        ghostRenderer.material = (physicallyValid && pathValid) ? blueTransparent : redTransparent;
+        ghostRenderer.sharedMaterial = (physicallyValid && pathValid) ? blueTransparent : redTransparent;
     }
 
     bool IsValidPosition()
     {
+        if (ghostWall == null) return false;
+        Vector3 position = ghostWall.transform.position;
+        int wx = QuoridorBoard.WorldToWallIndex(position.x);
+        int wy = QuoridorBoard.WorldToWallIndex(position.z);
+        if (wx < 0 || wx >= QuoridorBoard.WallGrid || wy < 0 || wy >= QuoridorBoard.WallGrid) return false;
+        if (Mathf.Abs(position.x - QuoridorBoard.WallIndexToWorld(wx)) > .05f ||
+            Mathf.Abs(position.z - QuoridorBoard.WallIndexToWorld(wy)) > .05f) return false;
+        PlayerMovement opponent = FindOpponent();
+        if (opponent == null) return false;
+        Vector3 longAxis = ghostWall.transform.up;
+        bool horizontal = Mathf.Abs(longAxis.x) > Mathf.Abs(longAxis.z);
+        if (!BuildBoardFromScene(opponent).IsWallSpotFree(horizontal, wx, wy)) return false;
+
         Vector3 checkSize = new Vector3(wallThickness * 0.7f, 3f, wallLength * 0.85f);
         Collider[] hitColliders = Physics.OverlapBox(ghostWall.transform.position, checkSize / 2, ghostWall.transform.rotation, obstacleLayer);
 
@@ -844,6 +882,7 @@ public class PlayerMovement : MonoBehaviour
 
     void PlaceWall()
     {
+        if (GameManager.Instance.IsGameEnded || GameManager.Instance.isPaused || !IsValidPosition()) return;
         if (remainingWalls > 0)
         {
             if (DoesWallBlockPath()) return;
@@ -858,6 +897,7 @@ public class PlayerMovement : MonoBehaviour
             }
 
             remainingWalls--;
+            hasWallDraft = false;
             RemoveOneStockWall();
             isWallMode = false;
             ghostWall.SetActive(false);
