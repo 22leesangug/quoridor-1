@@ -1,10 +1,10 @@
-using UnityEngine;
-using UnityEngine.SceneManagement; // ¾À ÀüÈ¯À» À§ÇØ ÇÊ¼ö
+ï»¿using UnityEngine;
+using UnityEngine.SceneManagement; // ì”¬ ì „í™˜ì„ ìœ„í•´ í•„ìˆ˜
 
 public class MainMenuManager : MonoBehaviour
 {
-    // °ÔÀÓ ÇÃ·¹ÀÌ ¾ÀÀÇ ÀÌ¸§À» Á¤È®È÷ ÀÔ·ÂÇØÁÖ¼¼¿ä (¿¹: "GameScene", "PlayScene" µî)
-    // À¯´ÏÆ¼ File > Build Settings¿¡ µî·ÏµÈ ¾À ÀÌ¸§ÀÌ¾î¾ß ÇÕ´Ï´Ù.
+    // ê²Œì„ í”Œë ˆì´ ì”¬ì˜ ì´ë¦„ì„ ì •í™•íˆ ì…ë ¥í•´ì£¼ì„¸ìš” (ì˜ˆ: "GameScene", "PlayScene" ë“±)
+    // ìœ ë‹ˆí‹° File > Build Settingsì— ë“±ë¡ëœ ì”¬ ì´ë¦„ì´ì–´ì•¼ í•©ë‹ˆë‹¤.
     public string gameSceneName = "GameScene";
 
     // Scene names for the Game Record / Game Rule screens (must be in Build Settings)
@@ -14,32 +14,32 @@ public class MainMenuManager : MonoBehaviour
     // Setting popup (SettingOption object in the main canvas)
     public GameObject settingPanel;
 
-    // Solo Play (PVE) ¹öÆ° Å¬¸¯ ½Ã È£Ãâ
+    // Solo Play (PVE) ë²„íŠ¼ í´ë¦­ ì‹œ í˜¸ì¶œ
     public void OnClickPVE()
     {
-        // GameManagerÀÇ Á¤Àû º¯¼ö¿¡ PVE ¸ğµå ¼³Á¤
+        // GameManagerì˜ ì •ì  ë³€ìˆ˜ì— PVE ëª¨ë“œ ì„¤ì •
         GameManager.SelectMode = GameManager.GameMode.PVE;
 
-        // °ÔÀÓ ¾À ·Îµå
+        // ê²Œì„ ì”¬ ë¡œë“œ
         SceneManager.LoadScene(gameSceneName);
-        Debug.Log("PVE ¸ğµå·Î °ÔÀÓ ½ÃÀÛ!");
+        Debug.Log("PVE ëª¨ë“œë¡œ ê²Œì„ ì‹œì‘!");
     }
 
-    // Multi Play (PVP) ¹öÆ° Å¬¸¯ ½Ã È£Ãâ
+    // Multi Play (PVP) ë²„íŠ¼ í´ë¦­ ì‹œ í˜¸ì¶œ
     public void OnClickPVP()
     {
-        // GameManagerÀÇ Á¤Àû º¯¼ö¿¡ PVP ¸ğµå ¼³Á¤
+        // GameManagerì˜ ì •ì  ë³€ìˆ˜ì— PVP ëª¨ë“œ ì„¤ì •
         GameManager.SelectMode = GameManager.GameMode.PVP;
 
-        // °ÔÀÓ ¾À ·Îµå
+        // ê²Œì„ ì”¬ ë¡œë“œ
         SceneManager.LoadScene(gameSceneName);
-        Debug.Log("PVP ¸ğµå·Î °ÔÀÓ ½ÃÀÛ!");
+        Debug.Log("PVP ëª¨ë“œë¡œ ê²Œì„ ì‹œì‘!");
     }
 
-    // Quit ¹öÆ° Å¬¸¯ ½Ã È£Ãâ
+    // Quit ë²„íŠ¼ í´ë¦­ ì‹œ í˜¸ì¶œ
     public void OnClickQuit()
     {
-        Debug.Log("°ÔÀÓ Á¾·á");
+        Debug.Log("ê²Œì„ ì¢…ë£Œ");
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false; // Application.Quit does nothing in the editor
 #else
