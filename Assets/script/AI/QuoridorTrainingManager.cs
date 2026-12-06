@@ -29,7 +29,13 @@ namespace QuoridorAI
 
         [Header("규칙 기반 상대")]
         [Tooltip("전체 판 중 규칙 기반 상대(직진 봇 / 벽 막기 봇)와 두는 판의 비율")]
-        [Range(0f, 1f)] public float botEnvironmentRatio = 0.25f;
+        [Range(0f, 1f)] public float botEnvironmentRatio = 0.5f;
+
+        [Tooltip("규칙 기반 상대 판 중 벽 막기 봇이 나오는 비율 (나머지는 직진 봇)")]
+        [Range(0f, 1f)] public float blockerBotRate = 0.75f;
+
+        [Tooltip("벽 막기 봇이 벽 10개를 다 가지고 시작하는 비율 (나머지 판은 1~9개 중 무작위)")]
+        [Range(0f, 1f)] public float fullStrengthBlockerRate = 0.5f;
 
         [Tooltip("규칙 기반 상대가 무작위로 이동할 확률 (매 판이 똑같아지지 않도록)")]
         [Range(0f, 1f)] public float botRandomMoveRate = 0.1f;
@@ -44,7 +50,7 @@ namespace QuoridorAI
         [HideInInspector] public int firstPlayerWins;
 
         // 최근 logEveryGames 판의 통계
-        int windowGames, windowPlyLimit, windowBotGames, windowBotWins;
+        int windowGames, windowPlyLimit, windowRunnerGames, windowRunnerWins, windowBlockerGames, windowBlockerWins;
 
         void Awake()
         {
@@ -62,7 +68,7 @@ namespace QuoridorAI
         }
 
         // winner = -1 이면 수 제한에 걸린 동점
-        public void ReportGame(int plies, bool byPlyLimit, int winner, bool firstPlayerWon, bool vsBot, bool agentBeatBot)
+        public void ReportGame(int plies, bool byPlyLimit, int winner, bool firstPlayerWon, bool vsBot, bool vsBlocker, bool agentBeatBot)
         {
             if (byPlyLimit) gamesInterrupted++;
             else
@@ -74,19 +80,25 @@ namespace QuoridorAI
 
             windowGames++;
             if (byPlyLimit) windowPlyLimit++;
-            if (vsBot)
+            if (vsBot && vsBlocker)
             {
-                windowBotGames++;
-                if (agentBeatBot) windowBotWins++;
+                windowBlockerGames++;
+                if (agentBeatBot) windowBlockerWins++;
+            }
+            else if (vsBot)
+            {
+                windowRunnerGames++;
+                if (agentBeatBot) windowRunnerWins++;
             }
 
             // TensorBoard (Quoridor/...) 에도 기록. ELO 는 자기 과거 버전 상대 수치라, 실제 실력은 봇 상대 승률로 본다.
+            // 직진 봇과 벽 막기 봇은 난이도가 크게 달라서 따로 기록한다 (합치면 100% 와 0% 가 50% 로 보인다).
             if (Academy.IsInitialized)
             {
                 var stats = Academy.Instance.StatsRecorder;
                 stats.Add("Quoridor/PlyLimitRate", byPlyLimit ? 1f : 0f);
                 stats.Add("Quoridor/GameLength", plies);
-                if (vsBot) stats.Add("Quoridor/WinRateVsBot", agentBeatBot ? 1f : 0f);
+                if (vsBot) stats.Add(vsBlocker ? "Quoridor/WinRateVsBlocker" : "Quoridor/WinRateVsRunner", agentBeatBot ? 1f : 0f);
             }
 
             if (logEveryGames > 0 && windowGames >= logEveryGames)
@@ -95,9 +107,10 @@ namespace QuoridorAI
                 float avgLen = gamesFinished > 0 ? totalPlies / (float)gamesFinished : 0f;
                 float firstRate = gamesFinished > 0 ? firstPlayerWins / (float)gamesFinished : 0f;
                 float limitRate = windowPlyLimit / (float)windowGames;
-                string botRate = windowBotGames > 0 ? (windowBotWins / (float)windowBotGames).ToString("P0") : "-";
-                Debug.Log($"[Quoridor RL] 게임 {total}판 | 평균 길이 {avgLen:F1}수 | 선공 승률 {firstRate:P0} | 최근 {windowGames}판: 수 제한 {limitRate:P0}, 봇 상대 승률 {botRate} ({windowBotGames}판)");
-                windowGames = windowPlyLimit = windowBotGames = windowBotWins = 0;
+                string runnerRate = windowRunnerGames > 0 ? (windowRunnerWins / (float)windowRunnerGames).ToString("P0") : "-";
+                string blockerRate = windowBlockerGames > 0 ? (windowBlockerWins / (float)windowBlockerGames).ToString("P0") : "-";
+                Debug.Log($"[Quoridor RL] 게임 {total}판 | 평균 길이 {avgLen:F1}수 | 선공 승률 {firstRate:P0} | 최근 {windowGames}판: 수 제한 {limitRate:P0}, 직진 봇 상대 승률 {runnerRate} ({windowRunnerGames}판), 벽 막기 봇 상대 승률 {blockerRate} ({windowBlockerGames}판)");
+                windowGames = windowPlyLimit = windowRunnerGames = windowRunnerWins = windowBlockerGames = windowBlockerWins = 0;
             }
         }
 
