@@ -275,6 +275,16 @@ public class GameManager : MonoBehaviour
         if (cameraP1 != null) cameraP1.rect = new Rect(leftFraction, 0f, 1f - leftFraction, 1f);
     }
 
+    // replay -> live play from the current position ("continue from here")
+    public void ResumeFromReplay(float p1Time, float p2Time)
+    {
+        p1Timer = p1Time;
+        p2Timer = p2Time;
+        isPaused = false;
+        Time.timeScale = 1f;
+        SetupCameras(); // back to the normal layout of this game mode
+    }
+
     // Pause / resume (used by the in-game menu)
     public void SetPaused(bool paused)
     {

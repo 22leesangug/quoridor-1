@@ -22,6 +22,7 @@ public class ReplayUI : MonoBehaviour
     private List<string> rowDetails;
 
     private Vector2 scroll;
+    private bool confirmResume; // "게임을 재개하시겠습니까?" 확인창 표시 중
     private int lastShownTurn = -1;
 
     private Texture2D panelTex;
@@ -47,6 +48,13 @@ public class ReplayUI : MonoBehaviour
         // 패널 자리만큼 게임 화면을 오른쪽으로 민다
         gm.SetReplayViewport(PanelWidth * (Screen.height / RefHeight) / Screen.width);
 
+        if (confirmResume)
+        {
+            if (Input.GetKeyDown(KeyCode.Y)) ConfirmResume();
+            else if (Input.GetKeyDown(KeyCode.N) || Input.GetKeyDown(KeyCode.Escape)) confirmResume = false;
+            return;
+        }
+
         if (Input.GetKeyDown(KeyCode.Escape)) ExitToRecords();
         else if (Input.GetKeyDown(KeyCode.Space)) TogglePlay();
         else if (Input.GetKeyDown(KeyCode.RightArrow)) player.NextTurn();
@@ -57,6 +65,15 @@ public class ReplayUI : MonoBehaviour
     {
         if (player.IsPlaying) player.Pause();
         else player.Play();
+    }
+
+    void ConfirmResume()
+    {
+        confirmResume = false;
+        if (player.ResumeHere())
+        {
+            player = null; // 이 화면은 곧 사라지고 실제 플레이로 넘어간다 (카메라 배치는 ResumeFromReplay가 되돌림)
+        }
     }
 
     void ExitToRecords()
@@ -130,6 +147,7 @@ public class ReplayUI : MonoBehaviour
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
 
         GUI.DrawTexture(new Rect(0f, 0f, PanelWidth, RefHeight), panelTex);
+        GUI.enabled = !confirmResume; // 확인창이 떠 있는 동안 패널 조작은 막는다
 
         float x = 20f;
         float w = PanelWidth - 40f;
@@ -178,6 +196,9 @@ public class ReplayUI : MonoBehaviour
 
         DrawBottom(x, RefHeight - bottomHeight - 10f, w);
 
+        GUI.enabled = true;
+        if (confirmResume) DrawResumeConfirm(vw);
+
         GUI.matrix = oldMatrix;
     }
 
@@ -216,7 +237,7 @@ public class ReplayUI : MonoBehaviour
 
     float BottomAreaHeight()
     {
-        return 110f;
+        return 176f;
     }
 
     void DrawBottom(float x, float y, float w)
@@ -229,7 +250,34 @@ public class ReplayUI : MonoBehaviour
         GUI.Label(new Rect(x, y, w, 30f), result, textStyle);
         y += 38f;
 
+        // 이어하기는 일시정지한 턴 경계에서만 가능 (턴 도중이나 끝난 게임의 마지막에서는 불가)
+        bool wasEnabled = GUI.enabled;
+        GUI.enabled = wasEnabled && player.CanResumeHere;
+        if (GUI.Button(new Rect(x, y, w, 56f), "여기서부터 이어하기", buttonStyle)) confirmResume = true;
+        GUI.enabled = wasEnabled;
+        y += 66f;
+
         if (GUI.Button(new Rect(x, y, w, 56f), "기록 화면으로 (ESC)", buttonStyle)) ExitToRecords();
+    }
+
+    void DrawResumeConfirm(float vw)
+    {
+        GUI.DrawTexture(new Rect(0f, 0f, vw, RefHeight), dimTex);
+
+        Rect r = new Rect((vw - 640f) / 2f, (RefHeight - 300f) / 2f, 640f, 300f);
+        GUI.DrawTexture(r, panelTex);
+
+        GUIStyle centered = new GUIStyle(titleStyle);
+        centered.alignment = TextAnchor.MiddleCenter;
+        centered.fontSize = 30;
+        GUI.Label(new Rect(r.x, r.y + 40f, r.width, 50f), "게임을 재개하시겠습니까? (Y/N)", centered);
+
+        GUIStyle info = new GUIStyle(textStyle);
+        info.alignment = TextAnchor.MiddleCenter;
+        GUI.Label(new Rect(r.x, r.y + 100f, r.width, 36f), player.AppliedTurns + "턴이 끝난 상태에서 이어서 플레이합니다.", info);
+
+        if (GUI.Button(new Rect(r.x + 80f, r.y + 190f, 200f, 65f), "예 (Y)", buttonStyle)) ConfirmResume();
+        if (GUI.Button(new Rect(r.xMax - 280f, r.y + 190f, 200f, 65f), "아니오 (N)", buttonStyle)) confirmResume = false;
     }
 
     void EnsureStyles()

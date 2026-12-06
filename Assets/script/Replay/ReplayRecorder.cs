@@ -40,6 +40,33 @@ public class ReplayRecorder
         Active = r;
     }
 
+    // 이어하기: 원본 로그의 앞 turnCount 턴을 복사한 새 게임으로 기록을 시작한다.
+    // 원본 파일은 수정하지 않고, 어느 게임의 몇 턴에서 갈라졌는지 남긴다.
+    public static void StartBranch(GameManager gameManager, ReplayData source, int turnCount)
+    {
+        ReplayRecorder r = new ReplayRecorder();
+        r.gm = gameManager;
+
+        ReplayData d = JsonUtility.FromJson<ReplayData>(JsonUtility.ToJson(source)); // 깊은 복사
+        turnCount = Mathf.Clamp(turnCount, 0, d.turns.Count);
+        d.turns.RemoveRange(turnCount, d.turns.Count - turnCount);
+
+        d.gameId = NewGameId();
+        d.date = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+        d.parentGameId = source.gameId;
+        d.branchTurn = turnCount;
+        d.finished = false;
+        d.winner = "";
+        d.reason = "";
+        r.Data = d;
+
+        r.FindPlayers();
+        r.lastBoard = r.Capture();
+
+        Active = r;
+        r.Persist(false);
+    }
+
     public static void Stop()
     {
         Active = null;

@@ -133,6 +133,50 @@ public class ReplayPlayer : MonoBehaviour
     }
 
     // ---------------------------------------------------------
+    // 여기서부터 이어하기
+    // ---------------------------------------------------------
+
+    // 턴 경계에서 멈춰 있고, 게임이 끝나지 않았고, 완료된 턴까지만 적용된 상태에서만 가능
+    public bool CanResumeHere
+    {
+        get
+        {
+            return !IsBusy && !IsPlaying && !gm.IsGameEnded && AppliedTurns <= data.CompletedTurnCount;
+        }
+    }
+
+    // 지금 보드 상태 그대로 실제 플레이로 전환한다 (씬을 다시 열지 않음)
+    public bool ResumeHere()
+    {
+        if (!CanResumeHere) return false;
+
+        ReplayData source = data;
+        int turns = AppliedTurns;
+
+        // 양쪽 남은 시간은 로그에 저장된 값으로 복원
+        float p1Time = (turns > 0) ? source.turns[turns - 1].p1TimeEnd : source.maxTime;
+        float p2Time = (turns > 0) ? source.turns[turns - 1].p2TimeEnd : source.maxTime;
+
+        StopAllCoroutines();
+        input.Clear();
+        SetUncappedFrameRate(false);
+
+        // 리플레이 모드 해제: 타이머가 다시 흐르고, PVE면 AI가 이어서 둔다.
+        // 모드와 난이도는 리플레이를 열 때 로그 값으로 맞춰 둔 것이 그대로 유지된다.
+        ReplaySession.End();
+        GameInput.UseKeyboard();
+        gm.ResumeFromReplay(p1Time, p2Time);
+
+        // 새 gameId 로 기록 시작 (원본 기록은 그대로)
+        ReplayRecorder.StartBranch(gm, source, turns);
+
+        ReplayUI ui = GetComponent<ReplayUI>();
+        if (ui != null) Destroy(ui);
+        Destroy(this);
+        return true;
+    }
+
+    // ---------------------------------------------------------
     // 재생
     // ---------------------------------------------------------
     IEnumerator Run()
