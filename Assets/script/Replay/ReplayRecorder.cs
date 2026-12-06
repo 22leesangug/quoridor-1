@@ -238,8 +238,41 @@ public class ReplayRecorder
         return Mathf.Abs(longAxis.x) > Mathf.Abs(longAxis.z);
     }
 
-    // 파일 저장은 2단계(저장/불러오기)에서 구현
+    // 로그 파일과 기록 목록(Game Record)을 함께 갱신한다.
+    // includePartialTurn: 턴 도중에 떠나는 경우, 누르던 키를 미완료 턴으로 붙여서 저장
     void Persist(bool includePartialTurn)
     {
+        bool addedPartial = false;
+        if (includePartialTurn && pendingKeys.Count > 0)
+        {
+            Data.turns.Add(BuildTurn(CurrentPlayer(), false));
+            addedPartial = true;
+        }
+
+        // 아무 것도 하지 않고 나간 게임은 기록을 남기지 않는다
+        if (Data.turns.Count > 0 || Data.finished)
+        {
+            ReplayStorage.Save(Data);
+            GameRecords.Upsert(ToRecord());
+        }
+
+        if (addedPartial) Data.turns.RemoveAt(Data.turns.Count - 1);
+    }
+
+    GameRecord ToRecord()
+    {
+        GameRecord record = new GameRecord();
+        record.date = Data.date;
+        record.mode = Data.mode;
+        record.difficulty = Data.difficulty;
+        record.winner = Data.winner;
+        record.reason = Data.reason;
+        record.playTime = (gm.maxTime - gm.p1Timer) + (gm.maxTime - gm.p2Timer);
+        record.gameId = Data.gameId;
+        record.finished = Data.finished;
+        record.turnCount = Data.CompletedTurnCount;
+        record.parentGameId = Data.parentGameId;
+        record.branchTurn = Data.branchTurn;
+        return record;
     }
 }

@@ -204,7 +204,7 @@ public class GameManager : MonoBehaviour
         endReason = reason;
 
         // save the result for the Game Record screen (time used by both players)
-        GameRecords.Add(gameMode, winner, reason, (maxTime - p1Timer) + (maxTime - p2Timer));
+        // (the recorder writes both the Game Record entry and the replay file)
         ReplayRecorder.OnGameEnded(winner, reason);
         isPaused = false;
         Time.timeScale = 1f;
