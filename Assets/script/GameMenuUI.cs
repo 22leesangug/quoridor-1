@@ -24,6 +24,7 @@ public class GameMenuUI : MonoBehaviour
     {
         GameManager gm = GameManager.Instance;
         if (gm == null || gm.IsGameEnded) return;
+        if (ReplaySession.IsReplaying) return; // 리플레이 중에는 리플레이 화면이 조작을 맡는다
 
         if (Input.GetKeyDown(KeyCode.Escape))
         {
@@ -55,6 +56,7 @@ public class GameMenuUI : MonoBehaviour
     {
         GameManager gm = GameManager.Instance;
         if (gm == null) return;
+        if (ReplaySession.IsReplaying) return;
 
         EnsureStyles();
         GUI.depth = -10; // 플레이어 정보 HUD보다 위에 그린다

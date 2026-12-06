@@ -47,10 +47,37 @@ public class PlayerMovement : MonoBehaviour
     // AI 관련 변수
     private bool isAIThinking = false;
 
+    // --- 로그/리플레이용 조회 ---
+    private bool started = false;
+    private PlayerMovement cachedOpponent;
+
+    // 이동 애니메이션과 무관한 논리적 위치 (Start 전에는 현재 위치)
+    public Vector3 LogicalPosition { get { return started ? targetPosition : transform.position; } }
+    public int CellX { get { return QuoridorBoard.WorldToCell(LogicalPosition.x); } }
+    public int CellY { get { return QuoridorBoard.WorldToCell(LogicalPosition.z); } }
+    public int WallsLeft { get { return started ? remainingWalls : maxWalls; } }
+    public bool IsInWallMode { get { return isWallMode; } }
+
+    // 말이 목표 칸에 도착해 멈춰 있는가
+    public bool IsSettled { get { return Vector3.Distance(transform.position, LogicalPosition) <= 0.05f; } }
+
+    bool IsAIControlled
+    {
+        get { return GameManager.Instance.gameMode == GameManager.GameMode.PVE && playerNumber == 2; }
+    }
+
+    // 두 말이 모두 도착했는가 (도착 전에는 다음 행동을 받지 않는다)
+    bool AllPawnsSettled()
+    {
+        if (cachedOpponent == null) cachedOpponent = FindOpponent();
+        return IsSettled && (cachedOpponent == null || cachedOpponent.IsSettled);
+    }
+
     void Start()
     {
         targetPosition = transform.position;
         remainingWalls = maxWalls;
+        started = true;
 
         // 🛠️ Ghost Wall 자동 설정
         if (ghostWall != null)
@@ -114,7 +141,8 @@ public class PlayerMovement : MonoBehaviour
         // 🤖 PVE 모드이고 플레이어 2(AI)인 경우
         if (GameManager.Instance.gameMode == GameManager.GameMode.PVE && playerNumber == 2)
         {
-            if (!isAIThinking)
+            // 리플레이 중에는 AI가 스스로 두지 않고, 저장된 수를 ReplayApplyAI로 재현한다
+            if (!isAIThinking && !ReplaySession.IsReplaying)
             {
                 StartCoroutine(AI_ThinkAndAct());
             }
@@ -123,9 +151,17 @@ public class PlayerMovement : MonoBehaviour
             return; // 사용자 입력 차단
         }
 
-        // 🎮 사람 플레이어 입력 처리
-        if (Input.GetKeyDown(KeyCode.Tab)) ToggleMode();
-        else if (isWallMode && Input.GetKeyDown(KeyCode.Backspace)) CancelWallPreview();
+        // 상대 말이 아직 이동 중이면 도착할 때까지 입력을 받지 않는다
+        if (!AllPawnsSettled())
+        {
+            MovePlayerSmoothly();
+            FixRotation();
+            return;
+        }
+
+        // 🎮 사람 플레이어 입력 처리 (키는 입력 소스를 통해서만 읽는다)
+        if (GameInput.GetKeyDown(KeyCode.Tab, playerNumber)) ToggleMode();
+        else if (isWallMode && GameInput.GetKeyDown(KeyCode.Backspace, playerNumber)) CancelWallPreview();
 
         if (isWallMode)
         {
@@ -199,6 +235,9 @@ public class PlayerMovement : MonoBehaviour
         isAIThinking = true;
         yield return new WaitForSeconds(1.0f); // 생각하는 척 딜레이 (1초)
 
+        // 사람과 같은 규칙: 두 말이 모두 도착한 뒤에 행동한다
+        while (!AllPawnsSettled()) yield return null;
+
         // 생각하는 동안 게임이 끝났다면(항복 등) 아무 행동도 하지 않는다
         if (GameManager.Instance.isTimeOver)
         {
@@ -256,6 +295,7 @@ public class PlayerMovement : MonoBehaviour
             if (bestMove != Vector3.zero)
             {
                 targetPosition = transform.position + bestMove;
+                ReplayRecorder.NoteAIPawn(playerNumber, CellX, CellY);
 
                 // 승리 체크 및 턴 넘기기
                 CheckWinCondition();
@@ -340,6 +380,7 @@ public class PlayerMovement : MonoBehaviour
             if (!board.TryGetPawnTarget(me, action, out int tx, out int ty)) return false;
 
             targetPosition = new Vector3(QuoridorBoard.CellToWorld(tx), transform.position.y, QuoridorBoard.CellToWorld(ty));
+            ReplayRecorder.NoteAIPawn(playerNumber, tx, ty);
             CheckWinCondition();
             if (!GameManager.Instance.isTimeOver) GameManager.Instance.SwitchTurn();
             return true;
@@ -364,6 +405,43 @@ public class PlayerMovement : MonoBehaviour
         ghostWall.SetActive(false);
         isWallMode = false;
         return false;
+    }
+
+    // 리플레이: 로그에 저장된 AI의 수를, AI가 실제로 수를 둘 때와 같은 호출로 재현한다.
+    // 성공하면 true (턴도 넘어감)
+    public bool ReplayApplyAI(ReplayAIAction action)
+    {
+        if (action == null) return false;
+
+        if (action.kind == ReplayAIAction.Pawn)
+        {
+            targetPosition = new Vector3(QuoridorBoard.CellToWorld(action.cellX), transform.position.y, QuoridorBoard.CellToWorld(action.cellY));
+            CheckWinCondition();
+            if (!GameManager.Instance.isTimeOver) GameManager.Instance.SwitchTurn();
+            return true;
+        }
+
+        if (action.kind == ReplayAIAction.Wall)
+        {
+            if (remainingWalls <= 0 || ghostWall == null) return false;
+
+            isWallMode = true;
+            ghostWall.SetActive(true);
+            ghostWall.transform.position = new Vector3(action.wallX, action.wallY, action.wallZ);
+            ghostWall.transform.rotation = new Quaternion(action.rotX, action.rotY, action.rotZ, action.rotW);
+
+            int before = remainingWalls;
+            PlaceWall(); // 성공 시 PlaceWall 내부에서 턴 종료됨
+            if (remainingWalls < before) return true;
+
+            ghostWall.SetActive(false);
+            isWallMode = false;
+            return false;
+        }
+
+        // Pass: 둘 곳이 없어 턴만 넘긴 경우
+        GameManager.Instance.SwitchTurn();
+        return true;
     }
 
     // Minimax를 이용한 최적 이동 방향 찾기 (Depth 1~2 수준의 탐욕 알고리즘)
@@ -746,6 +824,8 @@ public class PlayerMovement : MonoBehaviour
             return;
         }
         // Clicking a highlighted tile also makes diagonal jump choices unambiguous.
+        // 마우스 클릭은 키 로그에 남지 않으므로 리플레이 중에는 받지 않고, 기록할 때는 따로 표시한다
+        if (ReplaySession.IsReplaying) return;
         if (!Input.GetMouseButtonDown(0)) return;
         Camera camera = playerNumber == 1 ? GameManager.Instance.cameraP1 : GameManager.Instance.cameraP2;
         if (camera == null || !camera.pixelRect.Contains(Input.mousePosition)) return;
@@ -757,7 +837,8 @@ public class PlayerMovement : MonoBehaviour
             if (Mathf.Abs(point.x - QuoridorBoard.CellToWorld(move.x)) <= 5f &&
                 Mathf.Abs(point.z - QuoridorBoard.CellToWorld(move.y)) <= 5f)
             {
-                TryMoveToCell(move.x, move.y);
+                ReplayRecorder.NoteClickMove();
+                if (!TryMoveToCell(move.x, move.y)) ReplayRecorder.CancelClickMove();
                 break;
             }
         }
@@ -818,7 +899,7 @@ public class PlayerMovement : MonoBehaviour
             UpdateGhostWallColor();
         }
 
-        if (Input.GetKeyDown(KeyCode.Space))
+        if (GameInput.GetKeyDown(KeyCode.Space, playerNumber))
         {
             if (IsValidPosition()) PlaceWall();
         }
@@ -889,6 +970,7 @@ public class PlayerMovement : MonoBehaviour
 
             GameObject newWall = Instantiate(wallPrefab, ghostWall.transform.position, ghostWall.transform.rotation);
             QuoridorWallRegistry.Register(newWall.transform); // AI가 보드 상태를 읽을 때 사용
+            if (IsAIControlled) ReplayRecorder.NoteAIWall(playerNumber, newWall.transform.position, newWall.transform.rotation);
             int layerId = LayerMask.NameToLayer("Wall");
             if (layerId != -1)
             {
@@ -917,17 +999,17 @@ public class PlayerMovement : MonoBehaviour
 
         if (playerNumber == 1) // WASD
         {
-            if (Input.GetKeyDown(KeyCode.W)) dir = Vector3.forward;
-            else if (Input.GetKeyDown(KeyCode.S)) dir = Vector3.back;
-            else if (Input.GetKeyDown(KeyCode.A)) dir = Vector3.left;
-            else if (Input.GetKeyDown(KeyCode.D)) dir = Vector3.right;
+            if (GameInput.GetKeyDown(KeyCode.W, playerNumber)) dir = Vector3.forward;
+            else if (GameInput.GetKeyDown(KeyCode.S, playerNumber)) dir = Vector3.back;
+            else if (GameInput.GetKeyDown(KeyCode.A, playerNumber)) dir = Vector3.left;
+            else if (GameInput.GetKeyDown(KeyCode.D, playerNumber)) dir = Vector3.right;
         }
         else if (playerNumber == 2) // 화살표
         {
-            if (Input.GetKeyDown(KeyCode.UpArrow)) dir = Vector3.back;
-            else if (Input.GetKeyDown(KeyCode.DownArrow)) dir = Vector3.forward;
-            else if (Input.GetKeyDown(KeyCode.LeftArrow)) dir = Vector3.right;
-            else if (Input.GetKeyDown(KeyCode.RightArrow)) dir = Vector3.left;
+            if (GameInput.GetKeyDown(KeyCode.UpArrow, playerNumber)) dir = Vector3.back;
+            else if (GameInput.GetKeyDown(KeyCode.DownArrow, playerNumber)) dir = Vector3.forward;
+            else if (GameInput.GetKeyDown(KeyCode.LeftArrow, playerNumber)) dir = Vector3.right;
+            else if (GameInput.GetKeyDown(KeyCode.RightArrow, playerNumber)) dir = Vector3.left;
         }
         return dir;
     }

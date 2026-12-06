@@ -63,6 +63,13 @@ public class GameManager : MonoBehaviour
             Time.timeScale = 1f; // reset in case the previous game was left paused
             if (GetComponent<GameMenuUI>() == null) gameObject.AddComponent<GameMenuUI>();
             if (GetComponent<QuoridorMoveHints>() == null) gameObject.AddComponent<QuoridorMoveHints>();
+            // PlayerMovement reads keys only through the input source: keyboard, or the recorded keys in a replay
+            if (ReplaySession.IsReplaying)
+            {
+                gameObject.AddComponent<ReplayPlayer>();
+                gameObject.AddComponent<ReplayUI>();
+            }
+            else GameInput.UseKeyboard();
         }
         else
         {
@@ -75,10 +82,29 @@ public class GameManager : MonoBehaviour
         InitializeGame();
     }
 
+    // Unfinished games are saved too (leaving the scene or closing the app)
+    void OnApplicationQuit()
+    {
+        ReplayRecorder.SaveAndClose();
+    }
+
+    void OnDestroy()
+    {
+        if (Instance == this) ReplayRecorder.SaveAndClose();
+    }
+
     void Update()
     {
         UpdateCameraFraming();
         if (isGameEnded || isPaused) return;
+
+        // replay: the clocks do not run, they show the times stored in the log
+        if (ReplaySession.IsReplaying)
+        {
+            if (timerTextP1 != null) timerTextP1.text = FormatTime(p1Timer);
+            if (timerTextP2 != null) timerTextP2.text = FormatTime(p2Timer);
+            return;
+        }
 
         // 턴에 따른 타이머 감소 로직
         UpdateTimer();
@@ -92,7 +118,6 @@ public class GameManager : MonoBehaviour
 
         // apply the options chosen in the main menu Setting popup
         maxTime = GameSettings.PlayTimeMinutes * 60f;
-        matchDifficulty = GameSettings.Difficulty;
 
         p1Timer = maxTime;
         p2Timer = maxTime;
@@ -100,12 +125,36 @@ public class GameManager : MonoBehaviour
         isTimeOver = false;
 
         // 선공 결정 (임시로 Player1 선공)
-        currentTurn = (GameSettings.FirstPlayer == 2) ? TurnState.Player2 : TurnState.Player1;
+        int firstPlayer = GameSettings.FirstPlayer;
+
+        // replay: use the settings stored in the log instead of the current ones
+        if (ReplaySession.IsReplaying)
+        {
+            ReplayData replay = ReplaySession.Data;
+            gameMode = (replay.mode == "PVE") ? GameMode.PVE : GameMode.PVP;
+            SelectMode = gameMode;
+            maxTime = replay.maxTime;
+            p1Timer = maxTime;
+            p2Timer = maxTime;
+            firstPlayer = replay.firstPlayer;
+            GameSettings.SetDifficultyOverride(replay.difficulty);
+        }
+        else
+        {
+            GameSettings.ClearDifficultyOverride();
+        }
+        // a replay overrides the difficulty above, so fix the difficulty of this match only after that
+        matchDifficulty = GameSettings.Difficulty;
+        currentTurn = (firstPlayer == 2) ? TurnState.Player2 : TurnState.Player1;
 
         // 화면 분할 설정 적용
         SetupCameras();
 
         Debug.Log($"Game Started! Mode: {gameMode}");
+
+        // start recording the action log of this game
+        if (ReplaySession.IsReplaying) ReplayRecorder.Stop(); // nothing is recorded while replaying
+        else ReplayRecorder.StartNew(this, firstPlayer);
 
         UpdateMessage(currentTurn == TurnState.Player1 ? "Player 1의 차례입니다." : "Player 2의 차례입니다.");
     }
@@ -113,7 +162,8 @@ public class GameManager : MonoBehaviour
     // 화면 분할 로직 (PVE: 전체화면, PVP: 분할)
     void SetupCameras()
     {
-        switch (gameMode)
+        // a replay is always shown full screen from Player 1's camera
+        switch (ReplaySession.IsReplaying ? GameMode.PVE : gameMode)
         {
             case GameMode.PVE: // 1인 전체 화면 (AI 모드)
                 if (cameraP1 != null)
@@ -223,6 +273,8 @@ public class GameManager : MonoBehaviour
     {
         if (isGameEnded) return;
 
+        ReplayRecorder.OnTurnEnded(); // close the current turn in the action log
+
         if (currentTurn == TurnState.Player1)
         {
             currentTurn = TurnState.Player2;
@@ -244,7 +296,8 @@ public class GameManager : MonoBehaviour
         endReason = reason;
 
         // save the result for the Game Record screen (time used by both players)
-        GameRecords.Add(gameMode, winner, reason, (maxTime - p1Timer) + (maxTime - p2Timer), matchDifficulty);
+        // (the recorder writes both the Game Record entry and the replay file)
+        ReplayRecorder.OnGameEnded(winner, reason);
         isPaused = false;
         Time.timeScale = 1f;
         isGameEnded = true;
@@ -275,6 +328,22 @@ public class GameManager : MonoBehaviour
         return string.Format("{0:00}:{1:00}", minutes, seconds);
     }
 
+    // replay: leave room on the left for the replay panel (fraction of the screen width)
+    public void SetReplayViewport(float leftFraction)
+    {
+        if (cameraP1 != null) cameraP1.rect = new Rect(leftFraction, 0f, 1f - leftFraction, 1f);
+    }
+
+    // replay -> live play from the current position ("continue from here")
+    public void ResumeFromReplay(float p1Time, float p2Time)
+    {
+        p1Timer = p1Time;
+        p2Timer = p2Time;
+        isPaused = false;
+        Time.timeScale = 1f;
+        SetupCameras(); // back to the normal layout of this game mode
+    }
+
     // Pause / resume (used by the in-game menu)
     public void SetPaused(bool paused)
     {
@@ -286,6 +355,7 @@ public class GameManager : MonoBehaviour
     // Restart the current game with the same mode
     public void RestartGame()
     {
+        ReplayRecorder.SaveAndClose();
         Time.timeScale = 1f;
         SelectMode = gameMode;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -294,6 +364,8 @@ public class GameManager : MonoBehaviour
     // Back to the main menu scene
     public void GoToMainMenu()
     {
+        ReplayRecorder.SaveAndClose();
+        ReplaySession.End();
         Time.timeScale = 1f;
         SceneManager.LoadScene(mainMenuSceneName);
     }
@@ -301,6 +373,7 @@ public class GameManager : MonoBehaviour
     // Quit the program
     public void QuitGame()
     {
+        ReplayRecorder.SaveAndClose();
         Time.timeScale = 1f;
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
