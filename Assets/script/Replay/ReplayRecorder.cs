@@ -16,7 +16,6 @@ public class ReplayRecorder
     private BoardSnapshot lastBoard;
     private List<ReplayKey> pendingKeys = new List<ReplayKey>();
     private ReplayAIAction pendingAI;
-    private bool pendingClick; // 이번 턴의 말 이동이 마우스 클릭으로 이루어졌는지
 
     // ---------------------------------------------------------
     // 시작 / 종료
@@ -30,7 +29,7 @@ public class ReplayRecorder
         r.Data.gameId = NewGameId();
         r.Data.date = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
         r.Data.mode = gameManager.gameMode.ToString();
-        r.Data.difficulty = (gameManager.gameMode == GameManager.GameMode.PVE) ? GameSettings.Difficulty.ToString() : "";
+        r.Data.difficulty = (gameManager.gameMode == GameManager.GameMode.PVE) ? gameManager.matchDifficulty.ToString() : "";
         r.Data.maxTime = gameManager.maxTime;
         r.Data.firstPlayer = firstPlayer;
 
@@ -81,6 +80,21 @@ public class ReplayRecorder
     // ---------------------------------------------------------
     // 기록 (PlayerMovement / GameManager 에서 호출)
     // ---------------------------------------------------------
+    // 이동 화살표를 마우스로 클릭한 경우: Mouse0 키와 클릭한 칸을 기록한다
+    public static void RecordClick(int player, int cellX, int cellY)
+    {
+        ReplayRecorder r = Active;
+        if (r == null) return;
+
+        int before = r.pendingKeys.Count;
+        RecordKey(KeyCode.Mouse0, player);
+        if (r.pendingKeys.Count > before)
+        {
+            r.pendingKeys[before].cellX = cellX;
+            r.pendingKeys[before].cellY = cellY;
+        }
+    }
+
     public static void RecordKey(KeyCode key, int player)
     {
         ReplayRecorder r = Active;
@@ -106,17 +120,6 @@ public class ReplayRecorder
         a.cellX = cellX;
         a.cellY = cellY;
         Active.pendingAI = a;
-    }
-
-    // 사람이 마우스 클릭으로 말을 옮길 때 호출 (클릭은 키 로그에 남지 않으므로 이동한 칸을 따로 저장한다)
-    public static void NoteClickMove()
-    {
-        if (Active != null) Active.pendingClick = true;
-    }
-
-    public static void CancelClickMove()
-    {
-        if (Active != null) Active.pendingClick = false;
     }
 
     public static void NoteAIWall(int player, Vector3 position, Quaternion rotation)
@@ -185,7 +188,6 @@ public class ReplayRecorder
         if (!completed && pendingKeys.Count == 0)
         {
             pendingAI = null;
-            pendingClick = false;
             return; // 아무 것도 하지 않은 미완료 턴은 남기지 않는다
         }
 
@@ -195,7 +197,6 @@ public class ReplayRecorder
         if (completed) lastBoard = t.board;
         pendingKeys = new List<ReplayKey>();
         pendingAI = null;
-        pendingClick = false;
     }
 
     ReplayTurn BuildTurn(int player, bool completed)
@@ -229,11 +230,6 @@ public class ReplayRecorder
         {
             t.ai = pendingAI ?? new ReplayAIAction();
             if (pendingAI == null) t.ai.kind = ReplayAIAction.Pass;
-        }
-        else if (pendingClick && pendingAI != null && pendingAI.kind == ReplayAIAction.Pawn)
-        {
-            t.clickMove = true;
-            t.ai = pendingAI;
         }
         return t;
     }

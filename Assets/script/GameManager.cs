@@ -63,6 +63,7 @@ public class GameManager : MonoBehaviour
             Time.timeScale = 1f; // reset in case the previous game was left paused
             if (GetComponent<GameMenuUI>() == null) gameObject.AddComponent<GameMenuUI>();
             if (GetComponent<QuoridorMoveHints>() == null) gameObject.AddComponent<QuoridorMoveHints>();
+
             // PlayerMovement reads keys only through the input source: keyboard, or the recorded keys in a replay
             if (ReplaySession.IsReplaying)
             {
@@ -118,13 +119,6 @@ public class GameManager : MonoBehaviour
 
         // apply the options chosen in the main menu Setting popup
         maxTime = GameSettings.PlayTimeMinutes * 60f;
-
-        p1Timer = maxTime;
-        p2Timer = maxTime;
-        isGameEnded = false;
-        isTimeOver = false;
-
-        // 선공 결정 (임시로 Player1 선공)
         int firstPlayer = GameSettings.FirstPlayer;
 
         // replay: use the settings stored in the log instead of the current ones
@@ -134,8 +128,6 @@ public class GameManager : MonoBehaviour
             gameMode = (replay.mode == "PVE") ? GameMode.PVE : GameMode.PVP;
             SelectMode = gameMode;
             maxTime = replay.maxTime;
-            p1Timer = maxTime;
-            p2Timer = maxTime;
             firstPlayer = replay.firstPlayer;
             GameSettings.SetDifficultyOverride(replay.difficulty);
         }
@@ -143,8 +135,14 @@ public class GameManager : MonoBehaviour
         {
             GameSettings.ClearDifficultyOverride();
         }
-        // a replay overrides the difficulty above, so fix the difficulty of this match only after that
         matchDifficulty = GameSettings.Difficulty;
+
+        p1Timer = maxTime;
+        p2Timer = maxTime;
+        isGameEnded = false;
+        isTimeOver = false;
+
+        // 선공 결정 (임시로 Player1 선공)
         currentTurn = (firstPlayer == 2) ? TurnState.Player2 : TurnState.Player1;
 
         // 화면 분할 설정 적용
@@ -152,8 +150,8 @@ public class GameManager : MonoBehaviour
 
         Debug.Log($"Game Started! Mode: {gameMode}");
 
-        // start recording the action log of this game
-        if (ReplaySession.IsReplaying) ReplayRecorder.Stop(); // nothing is recorded while replaying
+        // start recording the action log of this game (nothing is recorded while replaying)
+        if (ReplaySession.IsReplaying) ReplayRecorder.Stop();
         else ReplayRecorder.StartNew(this, firstPlayer);
 
         UpdateMessage(currentTurn == TurnState.Player1 ? "Player 1의 차례입니다." : "Player 2의 차례입니다.");
@@ -295,7 +293,7 @@ public class GameManager : MonoBehaviour
         winnerName = winner;
         endReason = reason;
 
-        // save the result for the Game Record screen (time used by both players)
+        // save the result for the Game Record screen
         // (the recorder writes both the Game Record entry and the replay file)
         ReplayRecorder.OnGameEnded(winner, reason);
         isPaused = false;
@@ -331,7 +329,11 @@ public class GameManager : MonoBehaviour
     // replay: leave room on the left for the replay panel (fraction of the screen width)
     public void SetReplayViewport(float leftFraction)
     {
-        if (cameraP1 != null) cameraP1.rect = new Rect(leftFraction, 0f, 1f - leftFraction, 1f);
+        if (cameraP1 == null) return;
+        Rect rect = new Rect(leftFraction, 0f, 1f - leftFraction, 1f);
+        if (cameraP1.rect == rect) return;
+        cameraP1.rect = rect;
+        viewportWidth = -1; // fit the board to the new viewport on the next frame
     }
 
     // replay -> live play from the current position ("continue from here")
@@ -342,6 +344,7 @@ public class GameManager : MonoBehaviour
         isPaused = false;
         Time.timeScale = 1f;
         SetupCameras(); // back to the normal layout of this game mode
+        viewportWidth = -1;
     }
 
     // Pause / resume (used by the in-game menu)

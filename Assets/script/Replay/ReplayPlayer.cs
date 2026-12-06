@@ -227,7 +227,8 @@ public class ReplayPlayer : MonoBehaviour
                     continue;
                 }
 
-                input.Feed(code, key.player);
+                if (code == KeyCode.Mouse0) input.FeedClick(key.player, key.cellX, key.cellY);
+                else input.Feed(code, key.player);
                 for (int frame = 0; frame < 10 && !input.Consumed; frame++) yield return null;
 
                 if (!input.Consumed)
@@ -238,13 +239,6 @@ public class ReplayPlayer : MonoBehaviour
                 }
 
                 yield return Pace(KeyGap);
-            }
-
-            // 마우스 클릭으로 둔 말 이동은 키가 없으므로 저장된 칸으로 직접 옮긴다
-            if (turn.clickMove)
-            {
-                yield return WaitForBoard();
-                if (actor == null || !actor.ReplayApplyAI(turn.ai)) ReportMismatch(turn.turn);
             }
         }
 

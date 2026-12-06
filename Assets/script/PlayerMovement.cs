@@ -56,7 +56,6 @@ public class PlayerMovement : MonoBehaviour
     public int CellX { get { return QuoridorBoard.WorldToCell(LogicalPosition.x); } }
     public int CellY { get { return QuoridorBoard.WorldToCell(LogicalPosition.z); } }
     public int WallsLeft { get { return started ? remainingWalls : maxWalls; } }
-    public bool IsInWallMode { get { return isWallMode; } }
 
     // 말이 목표 칸에 도착해 멈춰 있는가
     public bool IsSettled { get { return Vector3.Distance(transform.position, LogicalPosition) <= 0.05f; } }
@@ -159,7 +158,7 @@ public class PlayerMovement : MonoBehaviour
             return;
         }
 
-        // 🎮 사람 플레이어 입력 처리 (키는 입력 소스를 통해서만 읽는다)
+        // 🎮 사람 플레이어 입력 처리 (키와 클릭은 입력 소스를 통해서만 읽는다)
         if (GameInput.GetKeyDown(KeyCode.Tab, playerNumber)) ToggleMode();
         else if (isWallMode && GameInput.GetKeyDown(KeyCode.Backspace, playerNumber)) CancelWallPreview();
 
@@ -216,7 +215,7 @@ public class PlayerMovement : MonoBehaviour
             style.normal.textColor = Color.white;
             GUI.Label(new Rect(width - 330, 30, 300, 100), infoText, style);
         }
-        if (playerNumber == 1 && !GameManager.Instance.IsGameEnded && !GameManager.Instance.isPaused)
+        if (playerNumber == 1 && !GameManager.Instance.IsGameEnded && !GameManager.Instance.isPaused && !ReplaySession.IsReplaying)
         {
             style.fontSize = 21;
             style.alignment = TextAnchor.LowerCenter;
@@ -380,7 +379,7 @@ public class PlayerMovement : MonoBehaviour
             if (!board.TryGetPawnTarget(me, action, out int tx, out int ty)) return false;
 
             targetPosition = new Vector3(QuoridorBoard.CellToWorld(tx), transform.position.y, QuoridorBoard.CellToWorld(ty));
-            ReplayRecorder.NoteAIPawn(playerNumber, tx, ty);
+            if (IsAIControlled) ReplayRecorder.NoteAIPawn(playerNumber, tx, ty); // 사람의 이동은 키/클릭으로 기록된다
             CheckWinCondition();
             if (!GameManager.Instance.isTimeOver) GameManager.Instance.SwitchTurn();
             return true;
@@ -823,10 +822,16 @@ public class PlayerMovement : MonoBehaviour
                 ExecuteBoardAction(board, playerNumber - 1, action + 4);
             return;
         }
+        // 리플레이: 로그에 저장된 화살표 클릭을 그대로 재현한다
+        int clickX, clickY;
+        if (GameInput.TryGetRecordedClick(playerNumber, out clickX, out clickY))
+        {
+            TryMoveToCell(clickX, clickY);
+            return;
+        }
+
         // Clicking a highlighted tile also makes diagonal jump choices unambiguous.
-        // 마우스 클릭은 키 로그에 남지 않으므로 리플레이 중에는 받지 않고, 기록할 때는 따로 표시한다
-        if (ReplaySession.IsReplaying) return;
-        if (!Input.GetMouseButtonDown(0)) return;
+        if (!GameInput.GetMouseButtonDown(0, playerNumber)) return;
         Camera camera = playerNumber == 1 ? GameManager.Instance.cameraP1 : GameManager.Instance.cameraP2;
         if (camera == null || !camera.pixelRect.Contains(Input.mousePosition)) return;
         Ray ray = camera.ScreenPointToRay(Input.mousePosition);
@@ -837,8 +842,8 @@ public class PlayerMovement : MonoBehaviour
             if (Mathf.Abs(point.x - QuoridorBoard.CellToWorld(move.x)) <= 5f &&
                 Mathf.Abs(point.z - QuoridorBoard.CellToWorld(move.y)) <= 5f)
             {
-                ReplayRecorder.NoteClickMove();
-                if (!TryMoveToCell(move.x, move.y)) ReplayRecorder.CancelClickMove();
+                ReplayRecorder.RecordClick(playerNumber, move.x, move.y); // 턴이 넘어가기 전에 기록
+                TryMoveToCell(move.x, move.y);
                 break;
             }
         }
