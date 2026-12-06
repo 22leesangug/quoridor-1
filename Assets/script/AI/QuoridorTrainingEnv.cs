@@ -52,7 +52,12 @@ namespace QuoridorAI
             if (useBot)
             {
                 botPlayer = Random.Range(0, 2);
-                botKind = Random.value < 0.5f ? BotKind.Runner : BotKind.Blocker;
+                botKind = Random.value < manager.blockerBotRate ? BotKind.Blocker : BotKind.Runner;
+
+                // 벽 막기 봇의 벽 개수를 판마다 바꿔 난이도에 단계를 둔다.
+                // 항상 10개를 다 쓰는 봇만 상대하면 한 번도 못 이겨서 배울 신호가 없다.
+                if (botKind == BotKind.Blocker && Random.value >= manager.fullStrengthBlockerRate)
+                    board.wallsLeft[botPlayer] = Random.Range(1, QuoridorBoard.MaxWalls);
             }
             else
             {
@@ -143,7 +148,8 @@ namespace QuoridorAI
             }
 
             bool vsBot = botPlayer >= 0;
-            manager.ReportGame(plies, byPlyLimit, winner, winner == firstPlayer, vsBot, vsBot && winner >= 0 && winner != botPlayer);
+            manager.ReportGame(plies, byPlyLimit, winner, winner == firstPlayer, vsBot,
+                vsBot && botKind == BotKind.Blocker, vsBot && winner >= 0 && winner != botPlayer);
             ResetGame();
         }
 
