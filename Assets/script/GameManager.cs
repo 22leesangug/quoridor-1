@@ -60,7 +60,11 @@ public class GameManager : MonoBehaviour
             Time.timeScale = 1f; // reset in case the previous game was left paused
             if (GetComponent<GameMenuUI>() == null) gameObject.AddComponent<GameMenuUI>();
             // PlayerMovement reads keys only through the input source: keyboard, or the recorded keys in a replay
-            if (ReplaySession.IsReplaying) gameObject.AddComponent<ReplayPlayer>();
+            if (ReplaySession.IsReplaying)
+            {
+                gameObject.AddComponent<ReplayPlayer>();
+                gameObject.AddComponent<ReplayUI>();
+            }
             else GameInput.UseKeyboard();
         }
         else
@@ -263,6 +267,12 @@ public class GameManager : MonoBehaviour
         float seconds = Mathf.FloorToInt(time % 60); // √  ∞ËªÍ
 
         return string.Format("{0:00}:{1:00}", minutes, seconds);
+    }
+
+    // replay: leave room on the left for the replay panel (fraction of the screen width)
+    public void SetReplayViewport(float leftFraction)
+    {
+        if (cameraP1 != null) cameraP1.rect = new Rect(leftFraction, 0f, 1f - leftFraction, 1f);
     }
 
     // Pause / resume (used by the in-game menu)
