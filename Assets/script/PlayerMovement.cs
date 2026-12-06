@@ -131,7 +131,8 @@ public class PlayerMovement : MonoBehaviour
         // 🤖 PVE 모드이고 플레이어 2(AI)인 경우
         if (GameManager.Instance.gameMode == GameManager.GameMode.PVE && playerNumber == 2)
         {
-            if (!isAIThinking)
+            // 리플레이 중에는 AI가 스스로 두지 않고, 저장된 수를 ReplayApplyAI로 재현한다
+            if (!isAIThinking && !ReplaySession.IsReplaying)
             {
                 StartCoroutine(AI_ThinkAndAct());
             }
@@ -376,6 +377,43 @@ public class PlayerMovement : MonoBehaviour
         ghostWall.SetActive(false);
         isWallMode = false;
         return false;
+    }
+
+    // 리플레이: 로그에 저장된 AI의 수를, AI가 실제로 수를 둘 때와 같은 호출로 재현한다.
+    // 성공하면 true (턴도 넘어감)
+    public bool ReplayApplyAI(ReplayAIAction action)
+    {
+        if (action == null) return false;
+
+        if (action.kind == ReplayAIAction.Pawn)
+        {
+            targetPosition = new Vector3(QuoridorBoard.CellToWorld(action.cellX), transform.position.y, QuoridorBoard.CellToWorld(action.cellY));
+            CheckWinCondition();
+            if (!GameManager.Instance.isTimeOver) GameManager.Instance.SwitchTurn();
+            return true;
+        }
+
+        if (action.kind == ReplayAIAction.Wall)
+        {
+            if (remainingWalls <= 0 || ghostWall == null) return false;
+
+            isWallMode = true;
+            ghostWall.SetActive(true);
+            ghostWall.transform.position = new Vector3(action.wallX, action.wallY, action.wallZ);
+            ghostWall.transform.rotation = new Quaternion(action.rotX, action.rotY, action.rotZ, action.rotW);
+
+            int before = remainingWalls;
+            PlaceWall(); // 성공 시 PlaceWall 내부에서 턴 종료됨
+            if (remainingWalls < before) return true;
+
+            ghostWall.SetActive(false);
+            isWallMode = false;
+            return false;
+        }
+
+        // Pass: 둘 곳이 없어 턴만 넘긴 경우
+        GameManager.Instance.SwitchTurn();
+        return true;
     }
 
     // Minimax를 이용한 최적 이동 방향 찾기 (Depth 1~2 수준의 탐욕 알고리즘)

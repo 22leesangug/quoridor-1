@@ -34,10 +34,27 @@ public static class GameSettings
         }
     }
 
+    // 리플레이/이어하기 동안에는 그 게임의 난이도를 쓴다 (저장된 설정은 바꾸지 않음)
+    private static bool hasDifficultyOverride;
+    private static AIDifficulty difficultyOverride;
+
+    public static void SetDifficultyOverride(string difficultyName)
+    {
+        AIDifficulty parsed;
+        hasDifficultyOverride = System.Enum.TryParse(difficultyName, out parsed);
+        difficultyOverride = parsed;
+    }
+
+    public static void ClearDifficultyOverride()
+    {
+        hasDifficultyOverride = false;
+    }
+
     public static AIDifficulty Difficulty
     {
         get
         {
+            if (hasDifficultyOverride) return difficultyOverride;
             int v = PlayerPrefs.GetInt(KeyDifficulty, (int)AIDifficulty.Normal);
             return (AIDifficulty)Mathf.Clamp(v, 0, 2);
         }

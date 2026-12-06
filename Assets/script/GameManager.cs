@@ -59,7 +59,9 @@ public class GameManager : MonoBehaviour
             Instance = this;
             Time.timeScale = 1f; // reset in case the previous game was left paused
             if (GetComponent<GameMenuUI>() == null) gameObject.AddComponent<GameMenuUI>();
-            GameInput.UseKeyboard(); // PlayerMovement reads keys only through this input source
+            // PlayerMovement reads keys only through the input source: keyboard, or the recorded keys in a replay
+            if (ReplaySession.IsReplaying) gameObject.AddComponent<ReplayPlayer>();
+            else GameInput.UseKeyboard();
         }
         else
         {
@@ -87,6 +89,14 @@ public class GameManager : MonoBehaviour
     {
         if (isGameEnded || isPaused) return;
 
+        // replay: the clocks do not run, they show the times stored in the log
+        if (ReplaySession.IsReplaying)
+        {
+            if (timerTextP1 != null) timerTextP1.text = FormatTime(p1Timer);
+            if (timerTextP2 != null) timerTextP2.text = FormatTime(p2Timer);
+            return;
+        }
+
         // 턴에 따른 타이머 감소 로직
         UpdateTimer();
     }
@@ -107,6 +117,23 @@ public class GameManager : MonoBehaviour
 
         // 선공 결정 (임시로 Player1 선공)
         int firstPlayer = GameSettings.FirstPlayer;
+
+        // replay: use the settings stored in the log instead of the current ones
+        if (ReplaySession.IsReplaying)
+        {
+            ReplayData replay = ReplaySession.Data;
+            gameMode = (replay.mode == "PVE") ? GameMode.PVE : GameMode.PVP;
+            SelectMode = gameMode;
+            maxTime = replay.maxTime;
+            p1Timer = maxTime;
+            p2Timer = maxTime;
+            firstPlayer = replay.firstPlayer;
+            GameSettings.SetDifficultyOverride(replay.difficulty);
+        }
+        else
+        {
+            GameSettings.ClearDifficultyOverride();
+        }
         currentTurn = (firstPlayer == 2) ? TurnState.Player2 : TurnState.Player1;
 
         // 화면 분할 설정 적용
@@ -115,7 +142,8 @@ public class GameManager : MonoBehaviour
         Debug.Log($"Game Started! Mode: {gameMode}");
 
         // start recording the action log of this game
-        ReplayRecorder.StartNew(this, firstPlayer);
+        if (ReplaySession.IsReplaying) ReplayRecorder.Stop(); // nothing is recorded while replaying
+        else ReplayRecorder.StartNew(this, firstPlayer);
 
         UpdateMessage(currentTurn == TurnState.Player1 ? "Player 1의 차례입니다." : "Player 2의 차례입니다.");
     }
@@ -123,7 +151,8 @@ public class GameManager : MonoBehaviour
     // 화면 분할 로직 (PVE: 전체화면, PVP: 분할)
     void SetupCameras()
     {
-        switch (gameMode)
+        // a replay is always shown full screen from Player 1's camera
+        switch (ReplaySession.IsReplaying ? GameMode.PVE : gameMode)
         {
             case GameMode.PVE: // 1인 전체 화면 (AI 모드)
                 if (cameraP1 != null)
@@ -257,6 +286,7 @@ public class GameManager : MonoBehaviour
     public void GoToMainMenu()
     {
         ReplayRecorder.SaveAndClose();
+        ReplaySession.End();
         Time.timeScale = 1f;
         SceneManager.LoadScene(mainMenuSceneName);
     }
