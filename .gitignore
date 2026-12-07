@@ -78,3 +78,9 @@ desktop.ini
 # ML-Agents generated timer logs
 /Assets/ML-Agents/
 /Assets/ML-Agents.meta
+
+# Online server and tests (dotnet): keep the project files, ignore build output
+!/Server/**/*.csproj
+/Server/**/bin/
+/Server/**/obj/
+/Server/data/

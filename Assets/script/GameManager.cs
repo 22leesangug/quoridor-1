@@ -70,6 +70,7 @@ public class GameManager : MonoBehaviour
             {
                 gameObject.AddComponent<ReplayPlayer>();
                 gameObject.AddComponent<ReplayUI>();
+                gameObject.AddComponent<CoachReplayUI>(); // AI 코치: 재생한 수의 판정과 근거
             }
             else GameInput.UseKeyboard();
         }
@@ -327,11 +328,12 @@ public class GameManager : MonoBehaviour
         return string.Format("{0:00}:{1:00}", minutes, seconds);
     }
 
-    // replay: leave room on the left for the replay panel (fraction of the screen width)
-    public void SetReplayViewport(float leftFraction)
+    // replay: leave room on the left for the replay panel and on the right for the coach panel
+    // (fractions of the screen width)
+    public void SetReplayViewport(float leftFraction, float rightFraction = 0f)
     {
         if (cameraP1 == null) return;
-        Rect rect = new Rect(leftFraction, 0f, 1f - leftFraction, 1f);
+        Rect rect = new Rect(leftFraction, 0f, Mathf.Max(0.1f, 1f - leftFraction - rightFraction), 1f);
         if (cameraP1.rect == rect) return;
         cameraP1.rect = rect;
         viewportWidth = -1; // fit the board to the new viewport on the next frame
@@ -346,6 +348,22 @@ public class GameManager : MonoBehaviour
         Time.timeScale = 1f;
         SetupCameras(); // back to the normal layout of this game mode
         viewportWidth = -1;
+    }
+
+    // 방금 끝난 게임을 AI 코치 복기 화면(리플레이 + 코치 패널)으로 연다
+    public bool CanOpenCoachReview { get { return ReplayRecorder.LastFinished != null; } }
+
+    public void OpenCoachReview()
+    {
+        ReplayData data = ReplayRecorder.LastFinished;
+        if (data == null) return;
+
+        ReplayRecorder.SaveAndClose();
+        ReplaySession.Begin(data);
+        ReplaySession.AutoPlay = false;
+        CoachReplayUI.OpenReportOnStart = true;
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
     // Pause / resume (used by the in-game menu)

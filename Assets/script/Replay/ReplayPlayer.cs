@@ -172,6 +172,8 @@ public class ReplayPlayer : MonoBehaviour
 
         ReplayUI ui = GetComponent<ReplayUI>();
         if (ui != null) Destroy(ui);
+        CoachReplayUI coach = GetComponent<CoachReplayUI>();
+        if (coach != null) coach.Close();
         Destroy(this);
         return true;
     }

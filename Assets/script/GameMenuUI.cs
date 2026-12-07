@@ -96,7 +96,8 @@ public class GameMenuUI : MonoBehaviour
     // ---------------------------------------------------------
     void DrawResult(GameManager gm, float vw)
     {
-        Rect r = BeginPanel(vw, 600f, 470f);
+        bool coach = gm.CanOpenCoachReview;
+        Rect r = BeginPanel(vw, 600f, coach ? 555f : 470f);
 
         // PVP: "Player N 승리!" + 사유 / PVE: "승리!" 또는 "패배..." + 승자와 사유
         string title = gm.winnerName + " 승리!";
@@ -111,9 +112,16 @@ public class GameMenuUI : MonoBehaviour
         GUI.Label(new Rect(r.x, r.y + 105f, r.width, 45f), detail, textStyle);
 
         float bx = r.x + 100f, bw = r.width - 200f;
-        if (GUI.Button(new Rect(bx, r.y + 180f, bw, 65f), "다시 하기", buttonStyle)) gm.RestartGame();
-        if (GUI.Button(new Rect(bx, r.y + 265f, bw, 65f), "메인 화면으로", buttonStyle)) gm.GoToMainMenu();
-        if (GUI.Button(new Rect(bx, r.y + 350f, bw, 65f), "게임 종료", buttonStyle)) gm.QuitGame();
+        float by = r.y + 180f;
+        if (coach)
+        {
+            // 내 수를 하나씩 평가해 주는 복기 화면
+            if (GUI.Button(new Rect(bx, by, bw, 65f), "AI 코치 복기", buttonStyle)) gm.OpenCoachReview();
+            by += 85f;
+        }
+        if (GUI.Button(new Rect(bx, by, bw, 65f), "다시 하기", buttonStyle)) gm.RestartGame();
+        if (GUI.Button(new Rect(bx, by + 85f, bw, 65f), "메인 화면으로", buttonStyle)) gm.GoToMainMenu();
+        if (GUI.Button(new Rect(bx, by + 170f, bw, 65f), "게임 종료", buttonStyle)) gm.QuitGame();
     }
 
     // ---------------------------------------------------------

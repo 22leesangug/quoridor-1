@@ -9,6 +9,9 @@ public class ReplayRecorder
 {
     public static ReplayRecorder Active { get; private set; }
 
+    // 가장 최근에 끝난 게임의 로그 (결과 창의 "AI 코치 복기"가 사용)
+    public static ReplayData LastFinished { get; private set; }
+
     public ReplayData Data { get; private set; }
 
     private GameManager gm;
@@ -37,6 +40,7 @@ public class ReplayRecorder
         r.lastBoard = r.Capture();
         r.Data.initialBoard = r.Capture();
 
+        LastFinished = null;
         Active = r;
     }
 
@@ -156,6 +160,7 @@ public class ReplayRecorder
         r.Data.winner = winner;
         r.Data.reason = reason;
         r.Persist(false);
+        LastFinished = r.Data;
         Active = null;
     }
 

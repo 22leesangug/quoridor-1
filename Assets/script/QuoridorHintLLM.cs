@@ -251,6 +251,13 @@ public static class QuoridorHintLLM
     // 성공하면 onDone(문장), 실패하면 onDone(null) (이유는 LastError)
     public static IEnumerator Explain(QuoridorHintFacts facts, Action<string> onDone)
     {
+        return Ask(SystemPrompt, facts.ToPrompt(), MaxExplanationLength, onDone);
+    }
+
+    // 지시문과 질문을 그대로 보내고 답 문장을 받는다 (AI 코치의 복기 설명 등에서 같이 쓴다).
+    // 성공하면 onDone(문장), 실패하면 onDone(null) (이유는 LastError)
+    public static IEnumerator Ask(string systemPrompt, string userText, int maxLength, Action<string> onDone)
+    {
         string key = ApiKey();
         if (string.IsNullOrEmpty(key))
         {
@@ -271,7 +278,7 @@ public static class QuoridorHintLLM
             }
         }
 
-        byte[] body = Encoding.UTF8.GetBytes(BuildBody(Model, facts.ToPrompt()));
+        byte[] body = Encoding.UTF8.GetBytes(BuildBody(Model, systemPrompt, userText));
 
         using (UnityWebRequest req = new UnityWebRequest(BaseUrl + "/chat/completions/", UnityWebRequest.kHttpVerbPOST))
         {
@@ -294,19 +301,19 @@ public static class QuoridorHintLLM
                 yield break;
             }
 
-            string result = ExtractText(text);
+            string result = ExtractText(text, maxLength);
             LastError = (result == null) ? "응답에서 설명 문장을 찾지 못했습니다. (모델 " + Model + ")" : "";
             onDone(result);
         }
     }
 
-    static string BuildBody(string model, string userText)
+    static string BuildBody(string model, string systemPrompt, string userText)
     {
         StringBuilder sb = new StringBuilder();
         sb.Append("{\"model\":").Append(Quote(model));
         sb.Append(",\"max_tokens\":").Append(MaxTokens);
         sb.Append(",\"messages\":[");
-        sb.Append("{\"role\":\"system\",\"content\":").Append(Quote(SystemPrompt)).Append("},");
+        sb.Append("{\"role\":\"system\",\"content\":").Append(Quote(systemPrompt)).Append("},");
         sb.Append("{\"role\":\"user\",\"content\":").Append(Quote(userText)).Append("}");
         sb.Append("]}");
         return sb.ToString();
@@ -328,7 +335,7 @@ public static class QuoridorHintLLM
     [Serializable] class ErrorBody { public string message; }
 #pragma warning restore 0649
 
-    static string ExtractText(string json)
+    static string ExtractText(string json, int maxLength)
     {
         ChatResponse res;
         try { res = JsonUtility.FromJson<ChatResponse>(json); }
@@ -344,7 +351,7 @@ public static class QuoridorHintLLM
 
         string text = message.content.Replace("\r", " ").Replace("\n", " ").Trim();
         if (text.Length == 0) return null;
-        if (text.Length > MaxExplanationLength) text = text.Substring(0, MaxExplanationLength) + "…";
+        if (text.Length > maxLength) text = text.Substring(0, maxLength) + "…";
         return text;
     }
 
