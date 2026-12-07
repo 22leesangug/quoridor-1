@@ -19,6 +19,24 @@ public class SettingsPanel : MonoBehaviour
 
     [Header("Etc")]
     public GameObject blocker; // 팝업 뒤의 메인 메뉴 버튼이 눌리지 않게 막는 배경
+    public GameObject difficultyRoot;
+    private System.Action startMatch;
+    private GameManager.GameMode pendingMode;
+
+    public void ConfigureForMode(GameManager.GameMode mode, System.Action onStart)
+    {
+        pendingMode = mode;
+        startMatch = onStart;
+        if (difficultyRoot != null) difficultyRoot.SetActive(mode == GameManager.GameMode.PVE);
+    }
+
+    public void StartMatch()
+    {
+        if (!isActiveAndEnabled || startMatch == null) return;
+        SaveFromUI();
+        GameManager.SelectMode = pendingMode;
+        startMatch.Invoke();
+    }
 
     void OnEnable()
     {
@@ -63,7 +81,8 @@ public class SettingsPanel : MonoBehaviour
     {
         GameSettings.FirstPlayer = (firstPlayer2Toggle != null && firstPlayer2Toggle.isOn) ? 2 : 1;
 
-        if (beginnerToggle != null && beginnerToggle.isOn) GameSettings.Difficulty = GameSettings.AIDifficulty.Beginner;
+        if (difficultyRoot != null && !difficultyRoot.activeSelf) { } // PVP preserves the saved PVE difficulty.
+        else if (beginnerToggle != null && beginnerToggle.isOn) GameSettings.Difficulty = GameSettings.AIDifficulty.Beginner;
         else if (hardToggle != null && hardToggle.isOn) GameSettings.Difficulty = GameSettings.AIDifficulty.Hard;
         else GameSettings.Difficulty = GameSettings.AIDifficulty.Normal;
 

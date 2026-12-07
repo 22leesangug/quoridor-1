@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using QuoridorAI;
@@ -37,6 +37,8 @@ public class PlayerMovement : MonoBehaviour
     private bool isWallMode = false;
     private Renderer ghostRenderer;
     private bool hasWallDraft;
+    private GameObject selectedStockWall;
+    private readonly Dictionary<Transform,int> stockPreviewLayers = new Dictionary<Transform,int>();
     private Material parkedWallMaterial;
     public bool IsWallMode => isWallMode;
     public bool CanShowMoveHints => GameManager.Instance != null && !GameManager.Instance.IsGameEnded &&
@@ -93,6 +95,7 @@ public class PlayerMovement : MonoBehaviour
             ghostRenderer = ghostWall.GetComponentInChildren<Renderer>();
             if (ghostRenderer != null) ghostRenderer.enabled = true;
 
+            ConfigurePreviewVisibility();
             ghostWall.SetActive(false);
 
             // 유령 벽의 콜라이더 제거 (자체 충돌 방지)
@@ -221,7 +224,7 @@ public class PlayerMovement : MonoBehaviour
             style.alignment = TextAnchor.LowerCenter;
             style.wordWrap = true;
             GUI.Label(new Rect(20, Screen.height / scale - 70, width - 40, 60),
-                "초록 화살표 클릭 / WASD·방향키  |  Tab: 벽/말  |  Backspace: 배치 취소  |  Space: 설치  |  ESC: 메뉴", style);
+                "화살표 클릭 / WASD·방향키  |  Tab: 벽/말  |  Backspace: 배치 취소  |  Space: 설치  |  ESC: 메뉴", style);
         }
         GUI.matrix = oldMatrix;
     }
@@ -293,6 +296,7 @@ public class PlayerMovement : MonoBehaviour
                 : GetBestMove_Minimax();
             if (bestMove != Vector3.zero)
             {
+                ClearWallDraft();
                 targetPosition = transform.position + bestMove;
                 ReplayRecorder.NoteAIPawn(playerNumber, CellX, CellY);
 
@@ -314,7 +318,7 @@ public class PlayerMovement : MonoBehaviour
     // =========================================================
     // 🧠 강화학습(ML-Agents) AI 연동
     // =========================================================
-    const float WallPlacementY = 0.5f; // 재고 벽과 같은 높이
+    const float WallPlacementY = 8.5f; // 재고 벽과 같은 높이
 
     IEnumerator AI_RLTurn(QuoridorRLBrain brain)
     {
@@ -378,6 +382,7 @@ public class PlayerMovement : MonoBehaviour
         {
             if (!board.TryGetPawnTarget(me, action, out int tx, out int ty)) return false;
 
+            ClearWallDraft();
             targetPosition = new Vector3(QuoridorBoard.CellToWorld(tx), transform.position.y, QuoridorBoard.CellToWorld(ty));
             if (IsAIControlled) ReplayRecorder.NoteAIPawn(playerNumber, tx, ty); // 사람의 이동은 키/클릭으로 기록된다
             CheckWinCondition();
@@ -414,6 +419,7 @@ public class PlayerMovement : MonoBehaviour
 
         if (action.kind == ReplayAIAction.Pawn)
         {
+            ClearWallDraft();
             targetPosition = new Vector3(QuoridorBoard.CellToWorld(action.cellX), transform.position.y, QuoridorBoard.CellToWorld(action.cellY));
             CheckWinCondition();
             if (!GameManager.Instance.isTimeOver) GameManager.Instance.SwitchTurn();
@@ -708,6 +714,8 @@ public class PlayerMovement : MonoBehaviour
             }
 
             GameObject stockObj = Instantiate(wallPrefab, spawnPos, Quaternion.Euler(spawnRotEuler));
+            GroundWall(stockObj.transform);
+            initialWallPositions[i] = stockObj.transform.position;
 
             // 재고 벽의 Collider 끄기 (AI 경로 계산 등 방해 금지)
             Collider[] cols = stockObj.GetComponentsInChildren<Collider>();
@@ -721,8 +729,10 @@ public class PlayerMovement : MonoBehaviour
     {
         if (stockWalls.Count > 0)
         {
-            GameObject wallToRemove = stockWalls[0];
-            stockWalls.RemoveAt(0);
+            GameObject wallToRemove = selectedStockWall != null ? selectedStockWall : stockWalls[0];
+            stockWalls.Remove(wallToRemove);
+            RestoreStockLayers();
+            selectedStockWall = null;
             Destroy(wallToRemove);
         }
     }
@@ -744,10 +754,15 @@ public class PlayerMovement : MonoBehaviour
 
             if (!hasWallDraft)
             {
-                int wx = Mathf.Clamp(QuoridorBoard.WorldToWallIndex(targetPosition.x), 0, 7);
-                int wy = Mathf.Clamp(QuoridorBoard.WorldToWallIndex(targetPosition.z), 0, 7);
-                ghostWall.transform.position = new Vector3(QuoridorBoard.WallIndexToWorld(wx), WallPlacementY, QuoridorBoard.WallIndexToWorld(wy));
-                ghostWall.transform.rotation = Quaternion.Euler(90, 0, 0);
+                selectedStockWall = stockWalls.Count > 0 ? stockWalls[0] : null;
+                if (selectedStockWall == null) { isWallMode = false; ghostWall.SetActive(false); return; }
+                ghostWall.transform.SetPositionAndRotation(selectedStockWall.transform.position, selectedStockWall.transform.rotation);
+                int oppositeLayer = LayerMask.NameToLayer(playerNumber == 1 ? "PreviewP2" : "PreviewP1");
+                foreach (Transform part in selectedStockWall.GetComponentsInChildren<Transform>(true))
+                {
+                    stockPreviewLayers[part] = part.gameObject.layer;
+                    if (oppositeLayer >= 0) part.gameObject.layer = oppositeLayer;
+                }
                 hasWallDraft = true;
             }
 
@@ -771,6 +786,37 @@ public class PlayerMovement : MonoBehaviour
             parkedWallMaterial.color = new Color(.65f, .75f, .85f, .3f);
         }
         if (ghostRenderer != null) ghostRenderer.sharedMaterial = parkedWallMaterial;
+    }
+
+    void ConfigurePreviewVisibility()
+    {
+        int ownLayer = LayerMask.NameToLayer(playerNumber == 1 ? "PreviewP1" : "PreviewP2");
+        int otherLayer = LayerMask.NameToLayer(playerNumber == 1 ? "PreviewP2" : "PreviewP1");
+        if (ownLayer < 0 || otherLayer < 0) return;
+        foreach (Transform child in ghostWall.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = ownLayer;
+        var gm = GameManager.Instance;
+        var own = playerNumber == 1 ? gm.cameraP1 : gm.cameraP2;
+        var other = playerNumber == 1 ? gm.cameraP2 : gm.cameraP1;
+        if (own != null) own.cullingMask = (own.cullingMask | (1 << ownLayer)) & ~(1 << otherLayer);
+        if (other != null) other.cullingMask &= ~(1 << ownLayer);
+        foreach (var renderer in ghostWall.GetComponentsInChildren<Renderer>(true))
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
+    void RestoreStockLayers()
+    {
+        foreach (var entry in stockPreviewLayers)
+            if (entry.Key != null) entry.Key.gameObject.layer = entry.Value;
+        stockPreviewLayers.Clear();
+    }
+
+    void ClearWallDraft()
+    {
+        RestoreStockLayers();
+        hasWallDraft = false;
+        isWallMode = false;
+        selectedStockWall = null;
+        if (ghostWall != null) ghostWall.SetActive(false);
     }
 
     public List<QuoridorBoard.PawnMove> GetLegalMoves()
@@ -878,6 +924,15 @@ public class PlayerMovement : MonoBehaviour
 
         Vector3 inputDir = GetInputDirection();
 
+        MoveWallPreview(inputDir);
+        if (GameInput.GetKeyDown(KeyCode.Space, playerNumber))
+        {
+            if (IsValidPosition()) PlaceWall();
+        }
+    }
+
+    void MoveWallPreview(Vector3 inputDir)
+    {
         if (inputDir != Vector3.zero)
         {
             float currentY = ghostWall.transform.eulerAngles.y;
@@ -904,10 +959,6 @@ public class PlayerMovement : MonoBehaviour
             UpdateGhostWallColor();
         }
 
-        if (GameInput.GetKeyDown(KeyCode.Space, playerNumber))
-        {
-            if (IsValidPosition()) PlaceWall();
-        }
     }
 
     void UpdateGhostWallColor()
@@ -918,9 +969,25 @@ public class PlayerMovement : MonoBehaviour
         ghostRenderer.sharedMaterial = (physicallyValid && pathValid) ? blueTransparent : redTransparent;
     }
 
+    // The red board base is centered at -1 with height 1: its surface is -0.5.
+    // Use actual transformed mesh bounds so previews, rotations and stock share the same floor.
+    public static void GroundWall(Transform wall)
+    {
+        float bottom=float.PositiveInfinity;
+        foreach(var filter in wall.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if(filter.sharedMesh==null) continue;
+            Bounds bounds=filter.sharedMesh.bounds;
+            for(int x=-1;x<=1;x+=2)for(int y=-1;y<=1;y+=2)for(int z=-1;z<=1;z+=2)
+                bottom=Mathf.Min(bottom,filter.transform.TransformPoint(bounds.center+Vector3.Scale(bounds.extents,new Vector3(x,y,z))).y);
+        }
+        if(!float.IsInfinity(bottom)) wall.position+=Vector3.up*(-.5f-bottom);
+    }
+
     bool IsValidPosition()
     {
         if (ghostWall == null) return false;
+        GroundWall(ghostWall.transform);
         Vector3 position = ghostWall.transform.position;
         int wx = QuoridorBoard.WorldToWallIndex(position.x);
         int wy = QuoridorBoard.WorldToWallIndex(position.z);
@@ -948,22 +1015,14 @@ public class PlayerMovement : MonoBehaviour
 
     bool DoesWallBlockPath()
     {
-        BoxCollider tempCol = ghostWall.AddComponent<BoxCollider>();
-        Physics.SyncTransforms();
-
-        bool isBlocked = false;
-        PlayerMovement[] allPlayers = FindObjectsOfType<PlayerMovement>();
-
-        foreach (var p in allPlayers)
-        {
-            if (GetBFSPathDistance(p.transform.position, p.playerNumber) >= 999) // 길 없음
-            {
-                isBlocked = true;
-                break;
-            }
-        }
-        DestroyImmediate(tempCol);
-        return isBlocked;
+        var opponent = FindOpponent();
+        if (ghostWall == null || opponent == null) return true;
+        GroundWall(ghostWall.transform);
+        Vector3 position = ghostWall.transform.position;
+        Vector3 axis = ghostWall.transform.up;
+        return !BuildBoardFromScene(opponent).IsWallLegal(playerNumber - 1,
+            Mathf.Abs(axis.x) > Mathf.Abs(axis.z), QuoridorBoard.WorldToWallIndex(position.x),
+            QuoridorBoard.WorldToWallIndex(position.z));
     }
 
     void PlaceWall()
@@ -974,6 +1033,7 @@ public class PlayerMovement : MonoBehaviour
             if (DoesWallBlockPath()) return;
 
             GameObject newWall = Instantiate(wallPrefab, ghostWall.transform.position, ghostWall.transform.rotation);
+            GroundWall(newWall.transform);
             QuoridorWallRegistry.Register(newWall.transform); // AI가 보드 상태를 읽을 때 사용
             if (IsAIControlled) ReplayRecorder.NoteAIWall(playerNumber, newWall.transform.position, newWall.transform.rotation);
             int layerId = LayerMask.NameToLayer("Wall");
