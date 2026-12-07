@@ -9,7 +9,9 @@
 | `Assets/script/AI/QuoridorTrainingManager.cs` / `QuoridorTrainingEnv.cs` | 셀프플레이 학습 환경 (보드 여러 판을 동시에 실행) |
 | `Assets/script/AI/QuoridorRLBrain.cs` | 실제 게임(PVE)에서 학습된 모델(.onnx)로 수를 고름 |
 | `Assets/script/AI/Editor/QuoridorRLMenu.cs` | 상단 메뉴 `Quoridor` (학습 씬 생성, Player 2에 브레인 추가) |
+| `Assets/script/AI/QuoridorSearchBot.cs` | 몇 수 앞까지 읽는 수읽기(알파-베타 탐색) 봇. 학습 상대와 평가 기준으로 사용 |
 | `ml-agents/quoridor_selfplay.yaml` | PPO + Self-Play 학습 설정 |
+| `ml-agents/학습기록.md` | 버전별(v1~v5) 변경 내용과 평가 결과 |
 
 버전: Unity 2022.3 + `com.unity.ml-agents 3.0.0-exp.1` + Python `mlagents 1.0.0` (Release 21)
 
@@ -52,7 +54,7 @@ mlagents-learn ml-agents/quoridor_selfplay.yaml --run-id=quoridor_v1
 - 중단: 터미널에서 `Ctrl + C` (그 시점까지의 모델이 저장됨)
 - 이어서 학습: 같은 명령 뒤에 `--resume`
 - 그래프 보기: 다른 터미널에서 `tensorboard --logdir results` → 브라우저에서 http://localhost:6006
-  - `Quoridor/WinRateVsRunner`, `Quoridor/WinRateVsBlocker`, `Quoridor/WinRateVsOpening` (직진 봇 / 벽 막기 봇 / 오프닝 봇 상대 승률) 이 오르는지를 실력 기준으로 봅니다. 체크포인트도 이 수치로 고르세요.
+  - `Quoridor/WinRateVsRunner`, `Quoridor/WinRateVsBlocker`, `Quoridor/WinRateVsOpening`, `Quoridor/WinRateVsSearch1~3` (직진 봇 / 벽 막기 봇 / 오프닝 봇 / 수읽기 1~3수 봇 상대 승률) 이 오르는지를 실력 기준으로 봅니다. 다만 마지막 체크포인트가 가장 강하다는 보장은 없으므로, 체크포인트는 학습 뒤에 따로 평가해서 고르세요 ([학습기록.md](학습기록.md) 참고).
   - `Quoridor/PlyLimitRate` (수 제한에 걸린 판 비율) 는 낮게 유지되어야 합니다. 계속 오르면 버티기 수순으로 굳고 있는 것입니다.
   - `Self-play/ELO` 는 자기 과거 버전 상대 수치라 참고용입니다 (봇과 둔 판도 섞여 집계됩니다).
   - Unity Console / Player 로그에도 2000판마다 같은 통계가 출력됩니다.
@@ -82,7 +84,8 @@ CPU 기준으로 수백만 스텝(수 시간~하루)은 돌려야 쓸 만한 수
 - **행동 (140)**: 말 이동 12가지(한 칸 4, 직선 점프 4, 대각선 4) + 가로벽 64 + 세로벽 64
   - 규칙상 불가능한 수(벽 겹침·교차, 상대 길을 완전히 막는 벽, 벽 없음)는 **Action Masking** 으로 아예 선택하지 못하게 함
 - **보상**: 승리 +1, 패배 -1. 120수를 넘기면 목표에 더 가까운 쪽의 판정승(+0.5 / -0.5), 거리가 같으면 양쪽 모두 -0.2 (무승부로 버티는 수순을 막기 위함). 보조 보상은 제로섬으로, 수를 둔 쪽에 `0.01 × Δ(상대 최단거리 − 내 최단거리)`, 상대에게 같은 크기의 벌점
-- **상대**: 전체 판의 50%는 셀프플레이, 50%는 규칙 기반 봇과 대국. 규칙 기반 봇 판의 40%는 오프닝(정석) 봇(Standard / Sidewall / Shiller / Shatranj / Rush 중 하나를 선공으로 둔 뒤 벽 막기 봇처럼 진행), 나머지는 최단 경로 직진 봇 25% / 상대 경로를 막는 벽 봇 75% (10% 무작위 이동). 벽 막기 봇은 절반의 판에서 벽 10개, 나머지 판에서는 1~9개 중 무작위 개수로 시작해 난이도에 단계를 둔다. 자기 과거 버전만 상대하면 벽을 낭비하는 수순으로 굳어지는 것을 막는다
+- **상대**: 전체 판의 50%는 셀프플레이, 50%는 규칙 기반 봇과 대국. 규칙 기반 봇 판의 50%는 수읽기 봇(판마다 1~3수 중 무작위 깊이, 절반은 벽 1~9개로 약화), 나머지의 40%는 오프닝(정석) 봇(Standard / Sidewall / Shiller / Shatranj / Rush 중 하나를 선공으로 둔 뒤 벽 막기 봇처럼 진행), 그 나머지는 최단 경로 직진 봇 25% / 상대 경로를 막는 벽 봇 75% (10% 무작위 이동). 벽 막기 봇은 절반의 판에서 벽 10개, 나머지 판에서는 1~9개 중 무작위 개수로 시작해 난이도에 단계를 둔다. 자기 과거 버전만 상대하면 벽을 낭비하는 수순으로 굳어지는 것을 막는다
+- **무작위 시작 국면**: 오프닝 봇 판을 뺀 판의 50%는 양쪽이 무작위 수를 2개 또는 4개 둔 상태에서 시작한다. 표준 시작 수순만 외워 낯선 국면에서 무너지는 것을 막는다
 - **난이도**: Hard = 결정적(argmax) 추론, Normal = 확률적 샘플링, Beginner = 30% 무작위 + 확률적 샘플링 (난이도별로 다른 체크포인트 사용 가능)
 
 ## 문제 해결
