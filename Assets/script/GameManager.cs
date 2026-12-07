@@ -10,7 +10,8 @@ public class GameManager : MonoBehaviour
     public enum GameMode
     {
         PVP, // 플레이어 vs 플레이어 (화면 분할)
-        PVE  // 플레이어 vs AI (전체 화면)
+        PVE, // 플레이어 vs AI (전체 화면)
+        ONLINE // 온라인 대전: 내 말만 조종하고 상대의 수는 서버에서 받는다 (전체 화면)
     }
 
     // [추가됨] 메인 메뉴에서 선택한 모드를 저장하는 전역 변수 (씬이 바껴도 유지됨)
@@ -48,6 +49,7 @@ public class GameManager : MonoBehaviour
     [Header("Menu / Result")]
     public string mainMenuSceneName = "MainUI"; // main menu scene name (Build Settings)
     public bool isPaused = false;               // true while the in-game menu is open
+    public bool inputBlocked = false;           // online: a menu or the chat box is open (the game itself keeps running)
     public string winnerName = "";
     public string endReason = "";
     public GameSettings.AIDifficulty matchDifficulty { get; private set; }
@@ -72,7 +74,15 @@ public class GameManager : MonoBehaviour
                 gameObject.AddComponent<ReplayUI>();
                 gameObject.AddComponent<CoachReplayUI>(); // AI 코치: 재생한 수의 판정과 근거
             }
-            else GameInput.UseKeyboard();
+            else if (SelectMode == GameMode.ONLINE && OnlineSession.InMatch)
+            {
+                gameObject.AddComponent<OnlineMatch>(); // 서버와 수를 주고받는다 (입력 소스도 여기서 바꾼다)
+            }
+            else
+            {
+                if (SelectMode == GameMode.ONLINE) SelectMode = GameMode.PVP; // 온라인 대전 없이 열렸으면 로컬 대전으로
+                GameInput.UseKeyboard();
+            }
         }
         else
         {
@@ -139,6 +149,13 @@ public class GameManager : MonoBehaviour
         }
         matchDifficulty = GameSettings.Difficulty;
 
+        // online: the room decides the clock and who moves first
+        if (gameMode == GameMode.ONLINE && OnlineSession.Match != null)
+        {
+            maxTime = OnlineSession.Match.timeSeconds;
+            firstPlayer = OnlineSession.Match.firstSeat + 1;
+        }
+
         p1Timer = maxTime;
         p2Timer = maxTime;
         isGameEnded = false;
@@ -165,6 +182,20 @@ public class GameManager : MonoBehaviour
         // a replay is always shown full screen from Player 1's camera
         switch (ReplaySession.IsReplaying ? GameMode.PVE : gameMode)
         {
+            case GameMode.ONLINE: // 전체 화면: 내 자리의 카메라 (Player 2 자리면 반대편에서 본다)
+                bool fromP2 = OnlineSession.LocalPlayer == 2 && cameraP2 != null;
+                if (cameraP1 != null)
+                {
+                    cameraP1.enabled = !fromP2;
+                    cameraP1.rect = new Rect(0f, 0f, 1f, 1f);
+                }
+                if (cameraP2 != null)
+                {
+                    cameraP2.gameObject.SetActive(fromP2);
+                    cameraP2.rect = new Rect(0f, 0f, 1f, 1f);
+                }
+                break;
+
             case GameMode.PVE: // 1인 전체 화면 (AI 모드)
                 if (cameraP1 != null)
                 {
@@ -251,7 +282,8 @@ public class GameManager : MonoBehaviour
             if (p1Timer <= 0)
             {
                 p1Timer = 0;
-                EndGame(winner: "Player 2", reason: "시간 초과");
+                // online: the server keeps the real clocks and announces the result
+                if (gameMode != GameMode.ONLINE) EndGame(winner: "Player 2", reason: "시간 초과");
             }
         }
         else
@@ -260,7 +292,7 @@ public class GameManager : MonoBehaviour
             if (p2Timer <= 0)
             {
                 p2Timer = 0;
-                EndGame(winner: "Player 1", reason: "시간 초과");
+                if (gameMode != GameMode.ONLINE) EndGame(winner: "Player 1", reason: "시간 초과");
             }
         }
 
@@ -299,6 +331,7 @@ public class GameManager : MonoBehaviour
         // (the recorder writes both the Game Record entry and the replay file)
         ReplayRecorder.OnGameEnded(winner, reason);
         isPaused = false;
+        inputBlocked = false;
         Time.timeScale = 1f;
         isGameEnded = true;
         isTimeOver = true; // 타이머 정지용
@@ -362,6 +395,7 @@ public class GameManager : MonoBehaviour
         ReplaySession.Begin(data);
         ReplaySession.AutoPlay = false;
         CoachReplayUI.OpenReportOnStart = true;
+        OnlineSession.End(); // 온라인 대전을 복기하는 동안에도 방에는 남아 있다 (복기를 닫으면 기록 화면으로)
         Time.timeScale = 1f;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
@@ -370,6 +404,12 @@ public class GameManager : MonoBehaviour
     public void SetPaused(bool paused)
     {
         if (isGameEnded) return;
+        if (gameMode == GameMode.ONLINE)
+        {
+            // an online game cannot be paused: only my own input is held while a menu is open
+            inputBlocked = paused;
+            return;
+        }
         isPaused = paused;
         Time.timeScale = paused ? 0f : 1f;
     }
@@ -377,6 +417,7 @@ public class GameManager : MonoBehaviour
     // Restart the current game with the same mode
     public void RestartGame()
     {
+        if (gameMode == GameMode.ONLINE) return; // online: the host starts the next game from the room
         ReplayRecorder.SaveAndClose();
         Time.timeScale = 1f;
         SelectMode = gameMode;
@@ -388,6 +429,18 @@ public class GameManager : MonoBehaviour
     {
         ReplayRecorder.SaveAndClose();
         ReplaySession.End();
+        if (gameMode == GameMode.ONLINE) OnlineMatch.LeaveRoomAndSession(); // 대전 중에 나가면 상대의 승리가 된다
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(mainMenuSceneName);
+    }
+
+    // online: back to the room in the main menu (the room stays, the host can start a rematch)
+    public void GoToOnlineRoom()
+    {
+        ReplayRecorder.SaveAndClose();
+        ReplaySession.End();
+        OnlineSession.End();
+        OnlineSession.OpenLobbyOnMenu = true;
         Time.timeScale = 1f;
         SceneManager.LoadScene(mainMenuSceneName);
     }
@@ -396,6 +449,7 @@ public class GameManager : MonoBehaviour
     public void QuitGame()
     {
         ReplayRecorder.SaveAndClose();
+        if (gameMode == GameMode.ONLINE) OnlineMatch.LeaveRoomAndSession();
         Time.timeScale = 1f;
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;

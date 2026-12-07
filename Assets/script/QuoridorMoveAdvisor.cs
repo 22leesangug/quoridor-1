@@ -22,6 +22,7 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
 
     private QuoridorAgent agent;
     private QuoridorBoard board;       // 추천을 요청한 시점의 보드
+    private int me;                    // 추천을 요청한 사람 (0 또는 1)
     private bool waiting;
     private float waitedSeconds;
     private bool showing;
@@ -55,20 +56,39 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
     // ---------------------------------------------------------
     // 조건
     // ---------------------------------------------------------
+    // 추천을 받는 사람의 번호 (0 = Player 1, 1 = Player 2). 추천을 쓸 수 없는 모드면 -1
+    // PVE 는 Player 1, 온라인은 방 설정에서 허용했을 때 내 자리.
+    static int Me()
+    {
+        GameManager gm = GameManager.Instance;
+        if (gm == null) return -1;
+        if (gm.gameMode == GameManager.GameMode.PVE) return 0;
+        if (gm.gameMode == GameManager.GameMode.ONLINE && OnlineSession.InMatch && OnlineSession.AllowHints)
+        {
+            int seat = OnlineSession.LocalSeat;
+            return (seat == 0 || seat == 1) ? seat : -1;
+        }
+        return -1;
+    }
+
     PlayerMovement Human()
     {
         GameManager gm = GameManager.Instance;
-        return (gm != null && gm.player1 != null) ? gm.player1.GetComponent<PlayerMovement>() : null;
+        int me = Me();
+        if (gm == null || me < 0) return null;
+        Transform obj = (me == 0) ? gm.player1 : gm.player2;
+        return (obj != null) ? obj.GetComponent<PlayerMovement>() : null;
     }
 
-    // PVE, 리플레이 아님, 게임 진행 중, 사람(Player 1)의 차례
+    // 리플레이 아님, 게임 진행 중, 추천을 받는 사람의 차례
     bool CanAdvise()
     {
         GameManager gm = GameManager.Instance;
         if (gm == null || ReplaySession.IsReplaying) return false;
-        if (gm.gameMode != GameManager.GameMode.PVE) return false;
-        if (gm.IsGameEnded || gm.isPaused) return false;
-        return gm.currentTurn == GameManager.TurnState.Player1;
+        int me = Me();
+        if (me < 0) return false;
+        if (gm.IsGameEnded || gm.isPaused || gm.inputBlocked) return false;
+        return gm.currentTurn == (me == 0 ? GameManager.TurnState.Player1 : GameManager.TurnState.Player2);
     }
 
     // 추천에는 항상 가장 강한 모델을 쓴다 (AI 가 쓰는 QuoridorRLBrain 에 연결된 모델을 빌려 온다)
@@ -93,6 +113,8 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
             if (Input.GetKeyDown(KeyCode.Escape)) dialogOpen = false;
             return;
         }
+
+        if (OnlineMatch.ChatOpen) return; // 채팅을 치는 중에는 H, F2 를 글자로만 받는다
 
         if (CanConfigure() && Input.GetKeyDown(ApiKeyDialogKey))
         {
@@ -139,13 +161,14 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
         }
 
         board = human.BuildBoardSnapshot();
+        me = Me();
 
         if (agent == null)
         {
-            // Player 1 시점(playerIndex 0), 확률이 가장 높은 수만 고르도록 Deterministic
-            agent = QuoridorAgent.Create(null, "Hint_Agent", this, 0, 0, model, BehaviorType.InferenceOnly, true);
+            // 추천을 받는 사람의 시점, 확률이 가장 높은 수만 고르도록 Deterministic
+            agent = QuoridorAgent.Create(null, "Hint_Agent", this, me, 0, model, BehaviorType.InferenceOnly, true);
         }
-        agent.playerIndex = 0;
+        agent.playerIndex = me;
 
         waiting = true;
         waitedSeconds = 0f;
@@ -165,9 +188,9 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
         }
 
         // 모델이 둘 수 없는 수를 골랐다면(둘 수가 하나도 없을 때 등) 최단 경로 이동으로 대체
-        int legalCount = board.GetLegalActions(0, legalBuffer);
+        int legalCount = board.GetLegalActions(me, legalBuffer);
         int action = realAction;
-        if (action < 0 || action >= legalBuffer.Length || !legalBuffer[action]) action = board.GetGreedyPawnAction(0);
+        if (action < 0 || action >= legalBuffer.Length || !legalBuffer[action]) action = board.GetGreedyPawnAction(me);
         if (legalCount == 0 || action < 0)
         {
             message = "둘 수 있는 수가 없습니다";
@@ -187,7 +210,7 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
         if (QuoridorBoard.IsPawnAction(action))
         {
             int tx, ty;
-            if (!board.TryGetPawnTarget(0, action, out tx, out ty))
+            if (!board.TryGetPawnTarget(me, action, out tx, out ty))
             {
                 message = "AI 추천을 받지 못했습니다";
                 return;
@@ -196,7 +219,7 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
             EnsureCellMarker();
             cellMarker.transform.position = new Vector3(QuoridorBoard.CellToWorld(tx), CellMarkerY, QuoridorBoard.CellToWorld(ty));
             cellMarker.SetActive(true);
-            actionText = "말을 " + DescribeMove(tx - board.pawnX[0], ty - board.pawnY[0]);
+            actionText = "말을 " + DescribeMove((tx - board.pawnX[me]) * (me == 0 ? 1 : -1), (ty - board.pawnY[me]) * (me == 0 ? 1 : -1));
             message = "AI 추천: " + actionText + " (노란 칸)";
         }
         else
@@ -228,9 +251,9 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
     {
         PlayerMovement human = Human();
         QuoridorBoard after = (human != null) ? human.BuildBoardSnapshot() : null;
-        if (after == null || !after.Apply(0, action)) return;
+        if (after == null || !after.Apply(me, action)) return;
 
-        QuoridorHintFacts facts = QuoridorHintFacts.Build(board, after, 0, action, actionText);
+        QuoridorHintFacts facts = QuoridorHintFacts.Build(board, after, me, action, actionText);
         explanation = facts.TemplateSentence();
 
         if (!QuoridorHintLLM.HasApiKey) return;
@@ -245,7 +268,7 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
         }));
     }
 
-    // Player 1 기준: +y 가 앞(W), +x 가 오른쪽(D)
+    // 보는 사람 기준: +y 가 앞(W), +x 가 오른쪽(D). Player 2 는 반대편에서 보므로 부호를 뒤집어 넘긴다
     static string DescribeMove(int dx, int dy)
     {
         string forward = dy > 0 ? "앞" : (dy < 0 ? "뒤" : "");
@@ -380,13 +403,13 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
     // API 키 입력 창 (F2)
     // ---------------------------------------------------------
 
-    // PVE 게임이 진행 중이고 다른 메뉴가 열려 있지 않을 때만 연다
+    // 추천을 쓸 수 있는 게임이 진행 중이고 다른 메뉴가 열려 있지 않을 때만 연다
     bool CanConfigure()
     {
         GameManager gm = GameManager.Instance;
         if (gm == null || ReplaySession.IsReplaying) return false;
-        if (gm.gameMode != GameManager.GameMode.PVE) return false;
-        return !gm.IsGameEnded && !gm.isPaused;
+        if (Me() < 0) return false;
+        return !gm.IsGameEnded && !gm.isPaused && !gm.inputBlocked;
     }
 
     void OpenDialog()

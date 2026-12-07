@@ -25,6 +25,7 @@ public class GameMenuUI : MonoBehaviour
         GameManager gm = GameManager.Instance;
         if (gm == null || gm.IsGameEnded) return;
         if (ReplaySession.IsReplaying) return; // 리플레이 중에는 리플레이 화면이 조작을 맡는다
+        if (OnlineMatch.ChatOpen) return;      // 채팅 입력 중의 ESC 는 채팅창만 닫는다
 
         if (Input.GetKeyDown(KeyCode.Escape))
         {
@@ -96,6 +97,12 @@ public class GameMenuUI : MonoBehaviour
     // ---------------------------------------------------------
     void DrawResult(GameManager gm, float vw)
     {
+        if (gm.gameMode == GameManager.GameMode.ONLINE)
+        {
+            DrawOnlineResult(gm, vw);
+            return;
+        }
+
         bool coach = gm.CanOpenCoachReview;
         Rect r = BeginPanel(vw, 600f, coach ? 555f : 470f);
 
@@ -124,11 +131,49 @@ public class GameMenuUI : MonoBehaviour
         if (GUI.Button(new Rect(bx, by + 170f, bw, 65f), "게임 종료", buttonStyle)) gm.QuitGame();
     }
 
+    // 온라인: 내 자리 기준으로 승패를 보여주고, 다음 판은 방(대기실)에서 방장이 시작한다
+    void DrawOnlineResult(GameManager gm, float vw)
+    {
+        bool coach = gm.CanOpenCoachReview;
+        bool inRoom = OnlineClient.Exists && OnlineClient.Instance.InRoom;
+        int buttons = 2 + (coach ? 1 : 0) + (inRoom ? 1 : 0);
+        Rect r = BeginPanel(vw, 600f, 215f + buttons * 85f);
+
+        int winner = (gm.winnerName == "Player 1") ? 1 : 2;
+        string winnerNick = OnlineSession.NameOf(winner);
+        int local = OnlineSession.LocalPlayer; // 관전이면 0
+        string title = (local == 0) ? winnerNick + " 승리!" : (local == winner ? "승리!" : "패배...");
+
+        GUI.Label(new Rect(r.x, r.y + 30f, r.width, 70f), title, titleStyle);
+        GUI.Label(new Rect(r.x, r.y + 105f, r.width, 45f), winnerNick + " 승리 (" + gm.endReason + ")", textStyle);
+
+        float bx = r.x + 100f, bw = r.width - 200f;
+        float by = r.y + 180f;
+        if (coach)
+        {
+            if (GUI.Button(new Rect(bx, by, bw, 65f), "AI 코치 복기", buttonStyle)) gm.OpenCoachReview();
+            by += 85f;
+        }
+        if (inRoom)
+        {
+            if (GUI.Button(new Rect(bx, by, bw, 65f), "대기실로 (재대결)", buttonStyle)) gm.GoToOnlineRoom();
+            by += 85f;
+        }
+        if (GUI.Button(new Rect(bx, by, bw, 65f), "방 나가기 (메인 화면)", buttonStyle)) gm.GoToMainMenu();
+        if (GUI.Button(new Rect(bx, by + 85f, bw, 65f), "게임 종료", buttonStyle)) gm.QuitGame();
+    }
+
     // ---------------------------------------------------------
     // 일시정지 메뉴
     // ---------------------------------------------------------
     void DrawPause(GameManager gm, float vw)
     {
+        if (gm.gameMode == GameManager.GameMode.ONLINE)
+        {
+            DrawOnlinePause(gm, vw);
+            return;
+        }
+
         Rect r = BeginPanel(vw, 600f, 675f);
 
         GUI.Label(new Rect(r.x, r.y + 30f, r.width, 70f), "일시정지", titleStyle);
@@ -140,6 +185,29 @@ public class GameMenuUI : MonoBehaviour
         if (GUI.Button(new Rect(bx, r.y + 385f, bw, 65f), "다시 시작", buttonStyle)) gm.RestartGame();
         if (GUI.Button(new Rect(bx, r.y + 470f, bw, 65f), "메인 화면으로", buttonStyle)) gm.GoToMainMenu();
         if (GUI.Button(new Rect(bx, r.y + 555f, bw, 65f), "게임 종료", buttonStyle)) gm.QuitGame();
+    }
+
+    // 온라인: 게임은 멈추지 않는다 (시계는 서버에서 계속 간다). 설정 변경과 다시 시작은 없다
+    void DrawOnlinePause(GameManager gm, float vw)
+    {
+        bool canResign = OnlineMatch.Instance != null && OnlineMatch.Instance.CanResign;
+        Rect r = BeginPanel(vw, 600f, canResign ? 545f : 460f);
+
+        GUI.Label(new Rect(r.x, r.y + 30f, r.width, 70f), "메뉴", titleStyle);
+        GUI.Label(new Rect(r.x, r.y + 95f, r.width, 40f), "온라인 대전은 멈추지 않습니다", textStyle);
+
+        float bx = r.x + 100f, bw = r.width - 200f;
+        float by = r.y + 155f;
+        if (GUI.Button(new Rect(bx, by, bw, 65f), "계속하기", buttonStyle)) ClosePanel();
+        by += 85f;
+        if (canResign)
+        {
+            if (GUI.Button(new Rect(bx, by, bw, 65f), "항복", buttonStyle)) panel = Panel.ConfirmSurrender;
+            by += 85f;
+        }
+        string leave = canResign ? "방 나가기 (기권패)" : "방 나가기 (메인 화면)";
+        if (GUI.Button(new Rect(bx, by, bw, 65f), leave, buttonStyle)) gm.GoToMainMenu();
+        if (GUI.Button(new Rect(bx, by + 85f, bw, 65f), "게임 종료", buttonStyle)) gm.QuitGame();
     }
 
     void DrawSettings(float vw)
@@ -177,6 +245,21 @@ public class GameMenuUI : MonoBehaviour
     void DrawConfirmSurrender(GameManager gm, float vw)
     {
         Rect r = BeginPanel(vw, 600f, 330f);
+
+        if (gm.gameMode == GameManager.GameMode.ONLINE)
+        {
+            // 온라인: 내가 항복한다. 결과는 서버가 양쪽에 알려 준다
+            GUI.Label(new Rect(r.x, r.y + 30f, r.width, 70f), "항복", titleStyle);
+            GUI.Label(new Rect(r.x, r.y + 110f, r.width, 45f), "이 판을 항복하시겠습니까?", textStyle);
+            if (GUI.Button(new Rect(r.x + 80f, r.y + 215f, 200f, 65f), "항복하기", buttonStyle))
+            {
+                if (OnlineMatch.Instance != null) OnlineMatch.Instance.Resign();
+                ClosePanel();
+            }
+            if (GUI.Button(new Rect(r.xMax - 280f, r.y + 215f, 200f, 65f), "취소", buttonStyle))
+                panel = Panel.Pause;
+            return;
+        }
 
         // PVE에서는 사람(Player 1)이, PVP에서는 현재 턴인 플레이어가 항복한다.
         bool p1Surrenders = gm.gameMode == GameManager.GameMode.PVE
