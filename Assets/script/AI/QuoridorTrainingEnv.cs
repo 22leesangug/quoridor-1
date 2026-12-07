@@ -10,7 +10,7 @@ namespace QuoridorAI
     //    자기 과거 버전만 상대하면 "벽 낭비 + 버티기" 같은 수순으로 굳어지므로, 직진하는 상대를 섞어 준다.
     public class QuoridorTrainingEnv : MonoBehaviour, IQuoridorAgentHost
     {
-        enum BotKind { Runner, Blocker, Opening }
+        enum BotKind { Runner, Blocker, Opening, Search }
 
         // 오프닝 봇이 쓰는 정석 (봇이 선공)
         const int OpeningStandard = 0; // 3칸 전진 → 내 말 뒤에 가로벽 → 상대가 돌아가는 쪽으로 가로벽을 이어 붙임
@@ -24,6 +24,12 @@ namespace QuoridorAI
         readonly QuoridorBoard board = new QuoridorBoard();
         readonly QuoridorAgent[] agents = new QuoridorAgent[2];
         readonly List<QuoridorBoard.PawnMove> botMoves = new List<QuoridorBoard.PawnMove>(8);
+
+        readonly QuoridorSearchBot searchBot = new QuoridorSearchBot();
+        readonly bool[] legalBuffer = new bool[QuoridorBoard.ActionCount];
+        readonly List<int> wallBuffer = new List<int>(128);
+        int searchDepth;          // 이번 판에서 수읽기 봇이 읽는 깊이
+        bool botFullStrength;     // 이번 판에서 봇이 벽 10개를 다 가지고 시작했는지
 
         bool useBot;        // 이 판이 규칙 기반 상대 판인지
         int botPlayer = -1; // 이번 게임에서 봇이 맡은 쪽 (-1 이면 셀프플레이)
@@ -69,7 +75,19 @@ namespace QuoridorAI
             if (useBot)
             {
                 botPlayer = Random.Range(0, 2);
-                if (Random.value < manager.openingBotRate) botKind = BotKind.Opening;
+                botFullStrength = true;
+                if (Random.value < manager.searchBotRate)
+                {
+                    botKind = BotKind.Search;
+                    searchDepth = Random.Range(1, manager.searchBotMaxDepth + 1);
+                    searchBot.wallValue = manager.searchBotWallValue;
+                    if (Random.value >= manager.fullStrengthSearchRate)
+                    {
+                        botFullStrength = false;
+                        board.wallsLeft[botPlayer] = Random.Range(1, QuoridorBoard.MaxWalls);
+                    }
+                }
+                else if (Random.value < manager.openingBotRate) botKind = BotKind.Opening;
                 else botKind = Random.value < manager.blockerBotRate ? BotKind.Blocker : BotKind.Runner;
 
                 if (botKind == BotKind.Opening)
@@ -92,6 +110,36 @@ namespace QuoridorAI
             else
             {
                 botPlayer = -1;
+            }
+
+            // 일부 판은 양쪽이 무작위 수를 몇 개 둔 국면에서 시작한다 (정석을 두는 오프닝 봇 판은 제외)
+            if (!(useBot && botKind == BotKind.Opening) && Random.value < manager.randomStartRate)
+                PlayRandomStart();
+        }
+
+        // 양쪽이 번갈아 무작위 수(말 이동 또는 벽)를 둔다. 짝수 개를 두므로 차례는 그대로다.
+        void PlayRandomStart()
+        {
+            int pairs = Random.Range(1, Mathf.Max(1, manager.randomStartMaxPlies / 2) + 1);
+            int p = turn;
+            for (int i = 0; i < pairs * 2; i++)
+            {
+                int action = -1;
+                if (Random.value < 0.5f && board.wallsLeft[p] > 1)
+                {
+                    board.GetLegalActions(p, legalBuffer);
+                    wallBuffer.Clear();
+                    for (int a = QuoridorBoard.PawnActions; a < legalBuffer.Length; a++)
+                        if (legalBuffer[a]) wallBuffer.Add(a);
+                    if (wallBuffer.Count > 0) action = wallBuffer[Random.Range(0, wallBuffer.Count)];
+                }
+                if (action < 0)
+                {
+                    board.GetPawnMoves(p, botMoves);
+                    if (botMoves.Count > 0) action = botMoves[Random.Range(0, botMoves.Count)].action;
+                }
+                if (action >= 0) board.Apply(p, action);
+                p = 1 - p;
             }
         }
 
@@ -179,7 +227,7 @@ namespace QuoridorAI
 
             bool vsBot = botPlayer >= 0;
             manager.ReportGame(plies, byPlyLimit, winner, winner == firstPlayer, vsBot,
-                (int)botKind, vsBot && winner >= 0 && winner != botPlayer);
+                (int)botKind, searchDepth, botFullStrength, vsBot && winner >= 0 && winner != botPlayer);
             ResetGame();
         }
 
@@ -188,6 +236,7 @@ namespace QuoridorAI
         //  - Runner : 최단 경로로만 전진
         //  - Blocker: 상대가 자기보다 빠르거나 같으면 상대 경로를 가장 많이 늘리는 벽을 놓고, 아니면 전진
         //  - Opening: 정해진 정석(오프닝)을 둔 뒤 Blocker 와 같은 규칙으로 이어서 둔다
+        //  - Search : 몇 수 앞까지 읽고 둔다 (QuoridorSearchBot)
         //  Runner / Blocker 는 일정 확률로 무작위 이동을 섞어 매 판이 똑같아지지 않게 한다.
         // ---------------------------------------------------------
         int ChooseBotAction(int p)
@@ -203,6 +252,13 @@ namespace QuoridorAI
             {
                 board.GetPawnMoves(p, botMoves);
                 if (botMoves.Count > 0) return botMoves[Random.Range(0, botMoves.Count)].action;
+            }
+
+            if (botKind == BotKind.Search)
+            {
+                searchBot.depth = searchDepth;
+                int searched = searchBot.ChooseAction(board, p);
+                return searched >= 0 ? searched : board.GetGreedyPawnAction(p);
             }
 
             if (botKind != BotKind.Runner && board.wallsLeft[p] > 0 &&

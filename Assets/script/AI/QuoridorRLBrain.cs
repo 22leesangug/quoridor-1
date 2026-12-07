@@ -13,7 +13,8 @@ namespace QuoridorAI
     // 모델이 하나도 연결되지 않으면 PlayerMovement 는 기존 AI 를 그대로 사용한다.
     //
     // 난이도
-    //  - Hard    : 정책에서 확률이 가장 높은 수만 둔다 (Deterministic)
+    //  - Hard    : 학습된 모델에서 확률이 가장 높은 수만 둔다 (Deterministic)
+    //              useSearchOnHard 를 켜면 모델 대신 수읽기 봇(QuoridorSearchBot)이 둔다
     //  - Normal  : 정책의 확률 분포대로 수를 뽑는다
     //  - Beginner: 일정 확률로 무작위 수, 나머지는 확률 분포대로
     //  난이도별 모델을 따로 넣으면 그 모델을 쓰고, 비어 있으면 다른 난이도의 모델을 대신 쓴다.
@@ -24,6 +25,13 @@ namespace QuoridorAI
         public ModelAsset hardModel;
         public ModelAsset normalModel;
         public ModelAsset beginnerModel;
+
+        [Header("Hard 난이도: 수읽기")]
+        [Tooltip("켜면 Hard 난이도에서 학습된 모델 대신 수읽기 봇이 둔다 (v5 모델은 5수 봇과 비슷하거나 더 강하다)")]
+        public bool useSearchOnHard = false;
+        [Range(1, 6)] public int hardSearchDepth = 5;
+        [Tooltip("남은 벽 하나의 값 (최단 거리 한 칸 = 100). 클수록 벽을 아낀다")]
+        public int hardSearchWallValue = 140;
 
         [Header("난이도 조절")]
         [Range(0f, 1f)] public float beginnerRandomMoveRate = 0.3f;
@@ -40,7 +48,12 @@ namespace QuoridorAI
 
         public QuoridorBoard Board { get { return board; } }
 
-        public bool HasModel { get { return SelectModel() != null; } }
+        bool UseSearch { get { return useSearchOnHard && GameSettings.Difficulty == GameSettings.AIDifficulty.Hard; } }
+
+        // 이 컴포넌트가 수를 고를 수 있는지 (수읽기를 쓰는 Hard 는 모델이 없어도 된다)
+        public bool HasModel { get { return UseSearch || SelectModel() != null; } }
+
+        QuoridorSearchBot searchBot;
 
         ModelAsset SelectModel()
         {
@@ -71,6 +84,17 @@ namespace QuoridorAI
         public IEnumerator Decide(QuoridorBoard currentBoard, int playerIndex, Action<int> onDone)
         {
             board = currentBoard;
+
+            // Hard: 수읽기 봇 (한 수에 수십 ms 이므로 그 자리에서 계산한다)
+            if (UseSearch)
+            {
+                if (searchBot == null) searchBot = new QuoridorSearchBot();
+                searchBot.depth = hardSearchDepth;
+                searchBot.wallValue = hardSearchWallValue;
+                int searched = searchBot.ChooseAction(board, playerIndex);
+                onDone(searched >= 0 ? searched : board.GetGreedyPawnAction(playerIndex));
+                yield break;
+            }
 
             // Beginner: 일정 확률로 무작위 수
             if (GameSettings.Difficulty == GameSettings.AIDifficulty.Beginner &&

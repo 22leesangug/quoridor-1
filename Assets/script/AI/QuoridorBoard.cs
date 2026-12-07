@@ -374,6 +374,22 @@ namespace QuoridorAI
             return true;
         }
 
+        // 검사 없이 벽을 놓고 / 되돌린다 (탐색에서 수를 둬 보고 무르는 용도).
+        // 놓기 전에 IsWallSpotFree 와 경로 검사를 호출한 쪽에서 끝내야 한다.
+        public void PlaceWallRaw(int player, bool horizontal, int wx, int wy)
+        {
+            if (horizontal) hWall[wx, wy] = true; else vWall[wx, wy] = true;
+            SetWallEdges(horizontal, wx, wy, true);
+            wallsLeft[player]--;
+        }
+
+        public void RemoveWallRaw(int player, bool horizontal, int wx, int wy)
+        {
+            if (horizontal) hWall[wx, wy] = false; else vWall[wx, wy] = false;
+            SetWallEdges(horizontal, wx, wy, false);
+            wallsLeft[player]++;
+        }
+
         // 최단 경로를 가장 많이 줄이는 말 이동 (휴리스틱/대체 수). 없으면 -1
         public int GetGreedyPawnAction(int player)
         {
