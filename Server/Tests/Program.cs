@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 
 namespace QuoridorTests
 {
@@ -14,11 +15,12 @@ namespace QuoridorTests
 
     static class Program
     {
-        static int Main(string[] args)
+        static async Task<int> Main(string[] args)
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
             TestLog log = new TestLog();
             CoachTests.Run(log);
+            await ServerTests.Run(log);
             Console.WriteLine();
             Console.WriteLine(log.Passed + " passed, " + log.Failed + " failed");
             return log.Failed == 0 ? 0 : 1;

@@ -4,15 +4,15 @@
     <TargetFramework>net9.0</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <LangVersion>9.0</LangVersion>
     <RootNamespace>QuoridorTests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- the server project already compiles the shared rule and protocol files -->
+    <ProjectReference Include="../QuoridorServer/QuoridorServer.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <!-- the same source files the Unity game compiles -->
-    <Compile Include="../../Assets/script/AI/QuoridorBoard.cs" Link="Game/QuoridorBoard.cs" />
     <Compile Include="../../Assets/script/Replay/ReplayData.cs" Link="Game/ReplayData.cs" />
     <Compile Include="../../Assets/script/Coach/CoachTypes.cs" Link="Game/CoachTypes.cs" />
     <Compile Include="../../Assets/script/Coach/CoachEngine.cs" Link="Game/CoachEngine.cs" />
-    <Compile Include="../Shared/UnityStubs.cs" Link="Shared/UnityStubs.cs" />
   </ItemGroup>
 </Project>
