@@ -85,7 +85,7 @@ public class CoachDecision
 [Serializable]
 public class CoachGameReview
 {
-    public int version = 1;
+    public int version = 2; // 2: 수읽기 봇(QuoridorSearchBot) 기준 평가
     public string gameId = "";
     public string date = "";
     public string mode = "";

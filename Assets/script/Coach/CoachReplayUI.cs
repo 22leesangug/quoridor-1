@@ -6,7 +6,7 @@ using Unity.Sentis;
 using UnityEngine;
 
 // AI 코치 복기 화면. 리플레이 화면의 오른쪽에 붙어, 방금 재생된 수의 판정과 근거를 보여 준다.
-//  - 판정과 설명: CoachEngine 의 계산 모델 (최단 거리 기반, 2수 앞)
+//  - 판정과 설명: CoachEngine (수읽기 봇 QuoridorSearchBot 으로 몇 수 앞까지 읽은 값)
 //  - 참고: 같은 상황에서 강화학습 AI 가 고른 수 (보드에는 손대지 않고 모델에 묻기만 한다)
 //  - 전체 리포트: 정확도, 판정 분포, 약점 Top 3 와 조언, 다시 볼 수
 // GameManager 가 리플레이 모드일 때 자동으로 붙인다.
@@ -395,7 +395,7 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
         DrawDecision(x, y, w);
 
         QuoridorGUI.Label(new Rect(x, QuoridorGUI.RefHeight - 76f, w, 66f),
-            "코치는 2수 앞까지의 최단 거리 계산으로 판정합니다. 강화학습 AI의 선택은 참고용입니다.",
+            "코치는 수읽기 봇이 " + CoachEngine.SearchDepth + "수 앞까지 읽은 결과로 판정합니다. 강화학습 AI의 선택은 참고용입니다.",
             QuoridorGUI.Small, QuoridorGUI.MutedColor);
     }
 
@@ -592,7 +592,7 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
         GUI.EndScrollView();
 
         QuoridorGUI.Label(new Rect(x, r.yMax - 56f, cw, 44f),
-            "판정은 2수 앞까지의 최단 거리 계산을 기준으로 합니다. 더 멀리 내다본 수는 낮게 평가될 수 있어, 강화학습 AI와 같은 수는 '좋음' 이상으로 봅니다.",
+            "판정은 수읽기 봇이 " + CoachEngine.SearchDepth + "수 앞까지 읽은 결과를 기준으로 합니다. 더 멀리 내다본 수는 낮게 평가될 수 있어, 강화학습 AI와 같은 수는 '좋음' 이상으로 봅니다.",
             QuoridorGUI.Small, QuoridorGUI.MutedColor);
     }
 

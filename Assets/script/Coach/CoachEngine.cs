@@ -5,8 +5,9 @@ using QuoridorAI;
 // AI 코치의 평가 모델 (순수 계산, 화면·저장과 무관).
 //
 // 평가 방식
-//  - 둘 수 있는 모든 수에 대해 "내가 그 수를 두고, 상대가 가장 아픈 수로 받아쳤을 때"의 형세를 계산한다 (2수 앞).
-//  - 형세 = (상대의 최단 거리 - 내 최단 거리) + 벽 한 개당 WallWeight 칸.
+//  - 수읽기 봇(QuoridorSearchBot, 알파-베타 탐색)으로 각 후보 수를 SearchDepth 수 앞까지 읽어 형세를 구한다.
+//    후보 = 말 이동 전부 + 상대를 가장 많이 돌아가게 하는 벽 WallCandidates 개 + 실제로 둔 수.
+//  - 형세 = (상대의 최단 거리 - 내 최단 거리) + 남은 벽 수 차이 (벽 한 개 = WallWeight 칸), 칸 단위.
 //  - 둔 수의 값과 최선의 값의 차이가 손해(칸)이고, 손해 크기로 판정을 붙인다.
 //
 // 강화학습 모델은 "어느 수를 둘지"만 알려 주고 이유를 숫자로 내놓지 않으므로,
@@ -14,7 +15,9 @@ using QuoridorAI;
 public static class CoachEngine
 {
     public const float WinValue = 1000f;
-    public const float WallWeight = 0.6f;   // 남은 벽 한 개의 가치 (칸)
+    public const int SearchDepth = 4;       // 몇 수 앞까지 읽는가 (나-상대-나-상대)
+    public const int WallCandidates = 10;   // 한 국면에서 따져 볼 벽의 수
+    public const float WallWeight = 1f;     // 남은 벽 한 개의 가치 (칸)
     const float BestTolerance = 0.05f;
     const float ForcedLoss = 6f;            // 승리를 놓치거나 상대 도착을 허용했을 때의 손해
 
@@ -118,92 +121,51 @@ public static class CoachEngine
     // ---------------------------------------------------------
     // 수 평가
     // ---------------------------------------------------------
-    static float Heuristic(int myDist, int oppDist, int myWalls, int oppWalls)
-    {
-        return (oppDist - myDist) + WallWeight * (myWalls - oppWalls);
-    }
+    [ThreadStatic] static QuoridorSearchBot searchBot; // 복기는 백그라운드 스레드에서도 돈다
+    [ThreadStatic] static int[] candidateBuffer;
 
-    static void SetEdges(QuoridorBoard b, bool horizontal, int wx, int wy, bool value)
+    static QuoridorSearchBot Bot()
     {
-        if (horizontal) { b.hBlock[wx, wy] = value; b.hBlock[wx + 1, wy] = value; }
-        else { b.vBlock[wx, wy] = value; b.vBlock[wx, wy + 1] = value; }
-    }
-
-    // me 가 방금 둔 뒤의 보드에서, 상대가 가장 아프게 받아쳤을 때의 형세 (me 기준).
-    // cutoff 이하로 내려가면 더 볼 필요가 없으므로 바로 돌려준다.
-    static float WorstReply(QuoridorBoard b, int me, float cutoff, List<QuoridorBoard.PawnMove> moveBuffer)
-    {
-        int opp = 1 - me;
-        int myDist = b.ShortestPath(me);
-        int oppGoal = QuoridorBoard.GoalRow(opp);
-        float worst = float.MaxValue;
-
-        b.GetPawnMoves(opp, moveBuffer);
-        foreach (QuoridorBoard.PawnMove m in moveBuffer)
+        if (searchBot == null)
         {
-            if (m.y == oppGoal) return -WinValue;
-            float v = Heuristic(myDist, b.ShortestPathFrom(m.x, m.y, oppGoal), b.wallsLeft[me], b.wallsLeft[opp]);
-            if (v < worst) worst = v;
+            searchBot = new QuoridorSearchBot(1);
+            candidateBuffer = new int[QuoridorBoard.ActionCount];
         }
-        if (worst <= cutoff) return worst;
-
-        if (b.wallsLeft[opp] > 0)
-        {
-            for (int o = 0; o < 2; o++)
-            {
-                bool horizontal = o == 0;
-                for (int wy = 0; wy < QuoridorBoard.WallGrid; wy++)
-                {
-                    for (int wx = 0; wx < QuoridorBoard.WallGrid; wx++)
-                    {
-                        if (!b.IsWallSpotFree(horizontal, wx, wy)) continue;
-
-                        SetEdges(b, horizontal, wx, wy, true);
-                        int dMe = b.ShortestPath(me);
-                        int dOpp = dMe < QuoridorBoard.NoPath ? b.ShortestPath(opp) : QuoridorBoard.NoPath;
-                        SetEdges(b, horizontal, wx, wy, false);
-                        if (dMe >= QuoridorBoard.NoPath || dOpp >= QuoridorBoard.NoPath) continue; // 둘 수 없는 벽
-
-                        float v = Heuristic(dMe, dOpp, b.wallsLeft[me], b.wallsLeft[opp] - 1);
-                        if (v < worst)
-                        {
-                            worst = v;
-                            if (worst <= cutoff) return worst;
-                        }
-                    }
-                }
-            }
-        }
-
-        // 상대가 둘 수 있는 수가 하나도 없는 드문 경우
-        if (worst == float.MaxValue) worst = Heuristic(myDist, b.ShortestPath(opp), b.wallsLeft[me], b.wallsLeft[opp]);
-        return worst;
+        searchBot.depth = SearchDepth;
+        searchBot.maxWallCandidates = WallCandidates;
+        searchBot.wallValue = (int)Math.Round(WallWeight * QuoridorSearchBot.ScorePerStep);
+        return searchBot;
     }
 
-    // me 가 둘 차례인 보드에서 모든 합법 수의 값을 구한다 (값이 큰 순서로 정렬).
-    // exact = false 면 최선보다 확실히 나쁜 수는 정확한 값 대신 상한만 구한다 (빠름).
-    public static List<CoachOption> Evaluate(QuoridorBoard board, int me, bool exact = true)
+    // 봇의 점수를 칸 단위 값으로 바꾼다. 탐색 범위 안에서 승패가 확정되면 ±WinValue
+    static float ToValue(int score)
     {
+        if (QuoridorSearchBot.IsWinScore(score)) return WinValue;
+        if (QuoridorSearchBot.IsLossScore(score)) return -WinValue;
+        return score / (float)QuoridorSearchBot.ScorePerStep;
+    }
+
+    // me 가 둘 차례인 보드에서 후보 수들의 값을 구한다 (값이 큰 순서로 정렬).
+    // 후보는 수읽기 봇이 따져 보는 수(말 이동 전부 + 효과가 큰 벽)이고, include 로 준 수(실제로 둔 수)는 항상 넣는다.
+    public static List<CoachOption> Evaluate(QuoridorBoard board, int me, int include = -1)
+    {
+        QuoridorSearchBot bot = Bot();
+        int[] buffer = candidateBuffer;
+        QuoridorBoard work = Clone(board); // 봇은 보드를 둬 보고 되돌린다. 원본은 건드리지 않는다
+
         bool[] legal = new bool[QuoridorBoard.ActionCount];
-        board.GetLegalActions(me, legal);
+        work.GetLegalActions(me, legal);
 
-        List<QuoridorBoard.PawnMove> buffer = new List<QuoridorBoard.PawnMove>(8);
+        int count = bot.ListCandidates(work, me, buffer);
+        bool[] added = new bool[QuoridorBoard.ActionCount];
         List<CoachOption> options = new List<CoachOption>();
-        float best = float.MinValue;
 
-        for (int a = 0; a < legal.Length; a++)
+        for (int i = 0; i <= count; i++)
         {
-            if (!legal[a]) continue;
-
-            QuoridorBoard b = Clone(board);
-            if (!b.Apply(me, a)) continue;
-
-            float value;
-            if (b.pawnY[me] == QuoridorBoard.GoalRow(me)) value = WinValue;
-            else value = WorstReply(b, me, exact ? float.MinValue : best - ForcedLoss - 1f, buffer);
-
-            if (value > best) best = value;
-            options.Add(new CoachOption { action = a, value = value });
+            int a = i < count ? buffer[i] : include;
+            if (a < 0 || a >= legal.Length || !legal[a] || added[a]) continue;
+            added[a] = true;
+            options.Add(new CoachOption { action = a, value = ToValue(bot.ScoreAction(work, me, a)) });
         }
 
         // 값이 같으면 말 이동을 앞에 둔다 (벽을 아끼는 쪽을 최선으로 본다)
@@ -215,6 +177,23 @@ public static class CoachEngine
         return options;
     }
 
+    // 이 수로 바로 목표 줄에 도착하는가
+    static bool WinsNow(QuoridorBoard before, int me, int action)
+    {
+        int tx, ty;
+        return QuoridorBoard.IsPawnAction(action) && before.TryGetPawnTarget(me, action, out tx, out ty) && ty == QuoridorBoard.GoalRow(me);
+    }
+
+    // 이 보드에서 player 가 다음 수에 바로 도착할 수 있는가
+    static bool CanArriveNow(QuoridorBoard board, int player)
+    {
+        List<QuoridorBoard.PawnMove> moves = new List<QuoridorBoard.PawnMove>(8);
+        board.GetPawnMoves(player, moves);
+        int goal = QuoridorBoard.GoalRow(player);
+        foreach (QuoridorBoard.PawnMove m in moves) if (m.y == goal) return true;
+        return false;
+    }
+
     // ---------------------------------------------------------
     // 한 수 복기
     // ---------------------------------------------------------
@@ -222,10 +201,20 @@ public static class CoachEngine
     {
         int me = player - 1, opp = 1 - me;
 
-        List<CoachOption> options = Evaluate(before, me);
+        List<CoachOption> options = Evaluate(before, me, action);
         CoachOption taken = null;
         foreach (CoachOption o in options) if (o.action == action) { taken = o; break; }
         if (taken == null || options.Count == 0) return null;
+
+        // 바로 도착하는 수가 있으면 그것을 최선으로 꼽는다 (이기는 수끼리는 값이 같다)
+        for (int i = 1; i < options.Count && options[i].value >= WinValue - 1f; i++)
+        {
+            if (!WinsNow(before, me, options[i].action) || WinsNow(before, me, options[0].action)) continue;
+            CoachOption win = options[i];
+            options.RemoveAt(i);
+            options.Insert(0, win);
+            break;
+        }
 
         CoachOption best = options[0];
         float secondBest = float.MinValue; // 둔 수를 뺀 나머지 중 최고
@@ -252,10 +241,23 @@ public static class CoachEngine
         // 손해
         CoachTag forced = CoachTag.None;
         bool hopeless = false;
-        if (best.value >= WinValue - 1f && taken.value < WinValue - 1f) { d.loss = ForcedLoss; forced = CoachTag.MissedWin; }
-        else if (taken.value <= -WinValue + 1f && best.value > -WinValue + 1f) { d.loss = ForcedLoss; forced = CoachTag.LetWin; }
-        else if (taken.value <= -WinValue + 1f) { d.loss = 0f; hopeless = true; }
-        else d.loss = Math.Max(0f, best.value - taken.value);
+        bool bestWins = best.value >= WinValue - 1f, takenWins = taken.value >= WinValue - 1f;
+        bool bestLoses = best.value <= -WinValue + 1f, takenLoses = taken.value <= -WinValue + 1f;
+        if (bestWins && !takenWins)
+        {
+            // 이기는 길을 놓쳤다. 한 수에 도착할 수 있었으면 따로 표시한다
+            d.loss = ForcedLoss;
+            if (WinsNow(before, me, best.action)) forced = CoachTag.MissedWin;
+        }
+        else if (takenLoses && !bestLoses)
+        {
+            // 막을 수 있던 패배. 상대가 바로 다음 수에 도착하면 따로 표시한다
+            d.loss = ForcedLoss;
+            if (CanArriveNow(afterTaken, opp)) forced = CoachTag.LetWin;
+        }
+        else if (takenLoses) { d.loss = 0f; hopeless = true; }
+        else if (takenWins) d.loss = 0f; // 이기는 수끼리는 차이를 두지 않는다
+        else d.loss = Math.Min(ForcedLoss, Math.Max(0f, best.value - taken.value));
 
         d.isBest = d.loss <= BestTolerance;
         if (d.isBest) { d.loss = 0f; best = taken; }
@@ -328,7 +330,7 @@ public static class CoachEngine
                       d.myWalls + "개 · 상대 " + d.oppWalls + "개.";
 
         // 둔 수가 바꾼 것
-        if (d.valueTaken >= WinValue - 1f)
+        if (d.valueTaken >= WinValue - 1f && d.myAfter == 0)
         {
             d.reasoning = "이 수로 목표 줄에 도착해 승리했습니다.";
         }
@@ -351,13 +353,13 @@ public static class CoachEngine
         string lossText = d.loss.ToString("0.#");
         if (hopeless)
         {
-            d.justification = "어떤 수를 두어도 상대의 도착을 막을 수 없는 상황이었습니다.";
+            d.justification = "코치가 읽은 범위에서는 어떤 수를 두어도 상대의 도착을 막을 수 없었습니다.";
             d.note = "막을 수 없는 상황";
         }
         else if (brilliant)
         {
             d.justification = savesGame
-                ? "탁월한 수입니다. 이 수가 아니면 상대가 다음 수에 도착했습니다."
+                ? "탁월한 수입니다. 이 수가 아니면 상대의 도착을 막을 수 없었습니다."
                 : "탁월한 수입니다. 다른 어떤 수보다 2칸 이상 이득인 유일한 자리였습니다.";
             d.note = savesGame ? "패배를 막은 유일한 수" : "유일하게 좋은 벽";
         }
@@ -375,6 +377,16 @@ public static class CoachEngine
         {
             d.justification = "상대가 다음 수에 목표 줄에 도착합니다. " + d.bestLabel + "(으)로 막을 수 있었습니다.";
             d.note = "상대의 도착을 막지 않음";
+        }
+        else if (d.valueBest >= WinValue - 1f)
+        {
+            d.justification = d.bestLabel + "(으)로 두면 코치가 읽은 범위에서 승리가 확정이었습니다.";
+            d.note = "이기는 길을 놓침";
+        }
+        else if (d.valueTaken <= -WinValue + 1f)
+        {
+            d.justification = "이 수 뒤에는 상대의 도착을 막기 어렵습니다. " + d.bestLabel + "(으)로 버틸 수 있었습니다.";
+            d.note = "막을 수 있던 패배";
         }
         else
         {
@@ -435,7 +447,7 @@ public static class CoachEngine
     }
 
     // 강화학습 AI 가 고른 수를 붙인다. 같은 수를 뒀다면 판정을 "좋음" 아래로 내리지 않는다
-    // (계산 모델은 2수 앞까지만 보므로, 더 멀리 보는 AI 와 의견이 같으면 사람의 손을 들어 준다).
+    // (수읽기는 몇 수 앞까지만 보므로, 판 전체의 흐름을 학습한 AI 와 의견이 같으면 사람의 손을 들어 준다).
     public static void ApplyAIChoice(CoachDecision d, QuoridorBoard before, int aiAction)
     {
         if (d == null || aiAction < 0) return;

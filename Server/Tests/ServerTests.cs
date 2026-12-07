@@ -308,7 +308,16 @@ namespace QuoridorTests
             await a.Wait(Net.Move);
             b.Abort();
             await b.DisposeAsync();
-            await a.Wait(Net.Room);
+
+            // wait until the server has really noticed the drop (an older room message must not be mistaken for it)
+            for (int i = 0; i < 20; i++)
+            {
+                NetMessage room = await a.Wait(Net.Room);
+                if (room == null) break;
+                bool dropped = false;
+                foreach (NetMember m in room.room.members) if (m.seat == 1 && !m.connected) dropped = true;
+                if (dropped) break;
+            }
 
             clock.Advance((Net.ReconnectGraceSeconds - 5) * 1000L);
             hub.Tick();
