@@ -1,4 +1,5 @@
-﻿using QuoridorAI;
+﻿using System.Collections;
+using QuoridorAI;
 using Unity.MLAgents.Policies;
 using Unity.Sentis;
 using UnityEngine;
@@ -32,6 +33,7 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
     // API 키 입력 창
     private bool dialogOpen;
     private string keyInput = "";
+    private string urlInput = "";
     private string dialogStatus = "";
     private bool dialogTesting;
     private int dialogTestId;
@@ -392,10 +394,11 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
         Clear();
         dialogOpen = true;
         keyInput = "";
+        urlInput = QuoridorHintLLM.BaseUrl;
         dialogTesting = false;
         dialogStatus = QuoridorHintLLM.HasApiKey
             ? "저장된 키가 있습니다 (" + QuoridorHintLLM.KeySource + "). 새 키를 넣으면 바뀝니다."
-            : "키가 없습니다. 아래에 붙여 넣으세요 (Ctrl+V).";
+            : "키가 없습니다. 위 칸에 붙여 넣으세요 (Ctrl+V).";
         GameManager.Instance.SetPaused(true); // 입력하는 동안 게임과 타이머를 멈춘다
     }
 
@@ -406,7 +409,7 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
         if (GameManager.Instance != null) GameManager.Instance.SetPaused(false);
     }
 
-    // 키를 저장하고, 실제로 한 번 호출해서 동작하는지 확인한다
+    // 키와 주소를 저장하고, 모델 목록을 받아 온 뒤 실제로 한 번 호출해서 동작하는지 확인한다
     void SaveAndTest()
     {
         string key = keyInput.Trim();
@@ -421,10 +424,35 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
             keyInput = "";
         }
 
+        if (urlInput.Trim().TrimEnd('/') != QuoridorHintLLM.BaseUrl) QuoridorHintLLM.BaseUrl = urlInput;
+        urlInput = QuoridorHintLLM.BaseUrl;
+
         if (!QuoridorHintLLM.HasApiKey)
         {
             dialogStatus = "키를 입력해 주세요.";
             return;
+        }
+
+        StartCoroutine(TestConnection(true));
+    }
+
+    IEnumerator TestConnection(bool reloadModels)
+    {
+        int id = ++dialogTestId;
+        dialogTesting = true;
+
+        if (reloadModels || QuoridorHintLLM.AvailableModels.Count == 0)
+        {
+            dialogStatus = "모델 목록을 받아 오는 중...";
+            bool ok = false;
+            yield return QuoridorHintLLM.LoadModels(result => ok = result);
+            if (id != dialogTestId) yield break;
+            if (!ok)
+            {
+                dialogTesting = false;
+                dialogStatus = "연결 실패: " + QuoridorHintLLM.LastError;
+                yield break;
+            }
         }
 
         // 예시 상황으로 한 번 요청
@@ -434,17 +462,15 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
         sample.oppBefore = 7; sample.oppAfter = 7;
         sample.myWalls = 10; sample.oppWalls = 9;
 
-        int id = ++dialogTestId;
-        dialogTesting = true;
-        dialogStatus = "연결 확인 중...";
-        StartCoroutine(QuoridorHintLLM.Explain(sample, text =>
-        {
-            if (id != dialogTestId) return;
-            dialogTesting = false;
-            dialogStatus = !string.IsNullOrEmpty(text)
-                ? "연결 성공! 이제 H 키를 누르면 AI가 이유를 설명합니다.\n예시 응답: " + text
-                : "연결 실패: " + QuoridorHintLLM.LastError;
-        }));
+        dialogStatus = "연결 확인 중... (모델 " + QuoridorHintLLM.Model + ")";
+        string text = null;
+        yield return QuoridorHintLLM.Explain(sample, result => text = result);
+        if (id != dialogTestId) yield break;
+
+        dialogTesting = false;
+        dialogStatus = !string.IsNullOrEmpty(text)
+            ? "연결 성공! 이제 H 키를 누르면 AI가 이유를 설명합니다.\n예시 응답: " + text
+            : "연결 실패: " + QuoridorHintLLM.LastError;
     }
 
     void DrawDialog()
@@ -460,6 +486,8 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
         GUIStyle label = new GUIStyle(GUI.skin.label) { font = font, fontSize = 22, wordWrap = true };
         label.normal.textColor = Color.white;
         GUIStyle title = new GUIStyle(label) { fontSize = 30, fontStyle = FontStyle.Bold };
+        GUIStyle small = new GUIStyle(label) { fontSize = 16 };
+        small.normal.textColor = new Color(0.75f, 0.75f, 0.75f);
         GUIStyle field = new GUIStyle(GUI.skin.textField) { font = font, fontSize = 22 };
         GUIStyle button = new GUIStyle(GUI.skin.button) { font = font, fontSize = 22 };
 
@@ -469,22 +497,46 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
         GUI.DrawTexture(new Rect(0, 0, width, height), Texture2D.whiteTexture);
         GUI.color = oldColor;
 
-        const float w = 820f, h = 470f;
+        const float w = 860f, h = 640f;
         Rect box = new Rect((width - w) / 2f, (height - h) / 2f, w, h);
         GUI.Box(box, GUIContent.none);
         GUI.Box(box, GUIContent.none);
 
         float x = box.x + 30f, y = box.y + 25f, inner = w - 60f;
-        GUI.Label(new Rect(x, y, inner, 40), "AI 설명용 Claude API 키", title);
+        GUI.Label(new Rect(x, y, inner, 40), "AI 설명용 API 키 (금오공대 AI)", title);
         y += 50;
         GUI.Label(new Rect(x, y, inner, 70),
             "키를 넣으면 추천 수의 이유를 AI가 문장으로 설명합니다. 키는 이 PC에만 저장되고 게임 파일이나 저장소에는 들어가지 않습니다.", label);
-        y += 80;
+        y += 78;
 
+        // 키 발급 페이지
+        if (GUI.Button(new Rect(x, y, 260, 40), "키 발급 페이지 열기", button)) Application.OpenURL(QuoridorHintLLM.KeyPageUrl);
+        GUI.Label(new Rect(x + 275, y + 8, inner - 275, 30), "kumohai.kumoh.ac.kr → 개발자 → API 키", small);
+        y += 54;
+
+        GUI.Label(new Rect(x, y, 120, 36), "API 키", label);
         GUI.SetNextControlName("ApiKeyField");
-        keyInput = GUI.PasswordField(new Rect(x, y, inner, 40), keyInput, '*', 300, field);
-        if (keyInput.Length == 0 && Event.current.type == EventType.Repaint) GUI.FocusControl("ApiKeyField");
-        y += 55;
+        keyInput = GUI.PasswordField(new Rect(x + 120, y, inner - 120, 40), keyInput, '*', 300, field);
+        y += 50;
+
+        GUI.Label(new Rect(x, y, 120, 36), "주소", label);
+        urlInput = GUI.TextField(new Rect(x + 120, y, inner - 120, 40), urlInput, 200, field);
+        y += 44;
+        GUI.Label(new Rect(x + 120, y, inner - 120, 26), "키 발급 화면에 표시된 Base URL 과 같아야 합니다. 보통은 그대로 두면 됩니다.", small);
+        y += 36;
+
+        // 모델
+        string model = QuoridorHintLLM.Model;
+        GUI.Label(new Rect(x, y, 120, 36), "모델", label);
+        GUI.Label(new Rect(x + 120, y, inner - 340, 36), model.Length > 0 ? model : "(연결하면 자동으로 고릅니다)", label);
+        GUI.enabled = !dialogTesting && QuoridorHintLLM.AvailableModels.Count > 1;
+        if (GUI.Button(new Rect(x + inner - 210, y - 2, 210, 40), "다른 모델로 바꾸기", button))
+        {
+            QuoridorHintLLM.CycleModel();
+            StartCoroutine(TestConnection(false));
+        }
+        GUI.enabled = true;
+        y += 54;
 
         GUI.enabled = !dialogTesting;
         if (GUI.Button(new Rect(x, y, 300, 46), "저장하고 연결 확인", button)) SaveAndTest();
@@ -492,18 +544,15 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
         {
             QuoridorHintLLM.DeleteApiKey();
             dialogStatus = QuoridorHintLLM.HasApiKey
-                ? "환경 변수 ANTHROPIC_API_KEY 의 키는 여기서 지울 수 없습니다."
+                ? "환경 변수 " + QuoridorHintLLM.KeyEnvVar + " 의 키는 여기서 지울 수 없습니다."
                 : "키를 삭제했습니다.";
         }
         GUI.enabled = true;
         if (GUI.Button(new Rect(x + inner - 160, y, 160, 46), "닫기", button)) CloseDialog();
-        y += 62;
+        y += 60;
 
-        GUI.Label(new Rect(x, y, inner, 130), dialogStatus, label);
-
-        GUIStyle small = new GUIStyle(label) { fontSize = 16 };
-        small.normal.textColor = new Color(0.75f, 0.75f, 0.75f);
-        GUI.Label(new Rect(x, box.yMax - 50, inner, 40), "저장 위치: " + QuoridorHintLLM.KeyFilePath, small);
+        GUI.Label(new Rect(x, y, inner, box.yMax - 50 - y), dialogStatus, label);
+        GUI.Label(new Rect(x, box.yMax - 45, inner, 40), "저장 위치: " + QuoridorHintLLM.KeyFilePath, small);
 
         GUI.matrix = oldMatrix;
     }
