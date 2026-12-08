@@ -77,6 +77,32 @@ namespace QuoridorAI
             return best;
         }
 
+        // player 가 action 을 뒀을 때의 점수를 player 입장에서 돌려준다 (action 포함 totalDepth 수 앞까지 읽음).
+        // action 은 합법 수여야 한다. 보드는 호출 전 상태로 되돌려 놓는다.
+        public int ScoreAction(QuoridorBoard board, int player, int action, int totalDepth)
+        {
+            Move m = new Move { action = action };
+            if (QuoridorBoard.IsPawnAction(action))
+            {
+                int tx, ty;
+                if (!board.TryGetPawnTarget(player, action, out tx, out ty)) return -WinScore * 2;
+                m.x = tx; m.y = ty;
+            }
+            else
+            {
+                bool horizontal; int wx, wy;
+                QuoridorBoard.DecodeWall(action, out horizontal, out wx, out wy);
+                m.x = wx; m.y = wy; m.horizontal = horizontal;
+            }
+
+            int d = totalDepth < 1 ? 1 : (totalDepth > MaxPly ? MaxPly : totalDepth);
+            int px = board.pawnX[player], py = board.pawnY[player];
+            Make(board, player, m);
+            int score = -Search(board, 1 - player, d - 1, -WinScore * 2, WinScore * 2, 1);
+            Unmake(board, player, m, px, py);
+            return score;
+        }
+
         int Search(QuoridorBoard board, int player, int depthLeft, int alpha, int beta, int ply)
         {
             nodes++;

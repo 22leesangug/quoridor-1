@@ -14,6 +14,7 @@ namespace QuoridorAI
     //
     // 난이도
     //  - Hard    : 학습된 모델에서 확률이 가장 높은 수만 둔다 (Deterministic)
+    //              useLookaheadOnHard 를 켜면 모델이 유력하다고 본 수들을 몇 수 앞까지 읽어 확인한 뒤 둔다 (QuoridorPolicySearch)
     //              useSearchOnHard 를 켜면 모델 대신 수읽기 봇(QuoridorSearchBot)이 둔다
     //  - Normal  : 정책의 확률 분포대로 수를 뽑는다
     //  - Beginner: 일정 확률로 무작위 수, 나머지는 확률 분포대로
@@ -26,7 +27,17 @@ namespace QuoridorAI
         public ModelAsset normalModel;
         public ModelAsset beginnerModel;
 
-        [Header("Hard 난이도: 수읽기")]
+        [Header("Hard 난이도: 모델 + 수읽기")]
+        [Tooltip("켜면 Hard 난이도에서 모델이 고른 후보 수들을 수읽기로 확인한 뒤 둔다")]
+        public bool useLookaheadOnHard = false;
+        [Tooltip("후보 수를 포함해 몇 수 앞까지 읽을지")]
+        [Range(1, 6)] public int hardLookaheadDepth = 4;
+        [Tooltip("수읽기로 확인할 후보 수의 최대 개수")]
+        [Range(2, 12)] public int hardCandidateCount = 5;
+        [Tooltip("다른 후보가 이만큼(최단 거리 한 칸 = 100) 좋게 나와야 모델이 고른 수 대신 둔다")]
+        public int hardOverrideMargin = 150;
+
+        [Header("Hard 난이도: 수읽기 봇만 사용")]
         [Tooltip("켜면 Hard 난이도에서 학습된 모델 대신 수읽기 봇이 둔다 (v5 모델은 5수 봇과 비슷하거나 더 강하다)")]
         public bool useSearchOnHard = false;
         [Range(1, 6)] public int hardSearchDepth = 5;
@@ -54,6 +65,42 @@ namespace QuoridorAI
         public bool HasModel { get { return UseSearch || SelectModel() != null; } }
 
         QuoridorSearchBot searchBot;
+        QuoridorPolicySearch policySearch;
+        bool policySearchFailed;
+
+        bool UseLookahead
+        {
+            get
+            {
+                return useLookaheadOnHard && !policySearchFailed &&
+                       GameSettings.Difficulty == GameSettings.AIDifficulty.Hard && SelectModel() != null;
+            }
+        }
+
+        void OnDestroy()
+        {
+            if (policySearch != null) { policySearch.Dispose(); policySearch = null; }
+        }
+
+        // Hard: 모델이 고른 후보 수들을 수읽기로 확인해 한 수를 고른다. 실패하면 -1 (이후로는 모델만 사용)
+        int DecideWithLookahead(int playerIndex)
+        {
+            try
+            {
+                if (policySearch == null) policySearch = new QuoridorPolicySearch(SelectModel());
+                policySearch.depth = hardLookaheadDepth;
+                policySearch.candidateCount = hardCandidateCount;
+                policySearch.overrideMargin = hardOverrideMargin;
+                policySearch.wallValue = hardSearchWallValue;
+                return policySearch.ChooseAction(board, playerIndex);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[QuoridorRLBrain] 모델 + 수읽기 실패 → 모델만 사용: " + e.Message);
+                policySearchFailed = true;
+                return -1;
+            }
+        }
 
         ModelAsset SelectModel()
         {
@@ -94,6 +141,17 @@ namespace QuoridorAI
                 int searched = searchBot.ChooseAction(board, playerIndex);
                 onDone(searched >= 0 ? searched : board.GetGreedyPawnAction(playerIndex));
                 yield break;
+            }
+
+            // Hard: 모델 + 수읽기 (한 수에 수십 ms 이므로 그 자리에서 계산한다)
+            if (UseLookahead)
+            {
+                int chosen = DecideWithLookahead(playerIndex);
+                if (chosen >= 0)
+                {
+                    onDone(chosen);
+                    yield break;
+                }
             }
 
             // Beginner: 일정 확률로 무작위 수
