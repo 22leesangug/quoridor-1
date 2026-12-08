@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>QuoridorServer</RootNamespace>
+    <AssemblyName>QuoridorServer</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- the rules and the message format are the very files the Unity game compiles -->
+    <Compile Include="../../Assets/script/AI/QuoridorBoard.cs" Link="Game/QuoridorBoard.cs" />
+    <Compile Include="../../Assets/script/Online/OnlineProtocol.cs" Link="Game/OnlineProtocol.cs" />
+    <Compile Include="../Shared/UnityStubs.cs" Link="Game/UnityStubs.cs" />
+  </ItemGroup>
+</Project>

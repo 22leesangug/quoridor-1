@@ -72,7 +72,7 @@ public class RecordUIManager : MonoBehaviour
             bool hasReplay = ReplayStorage.Exists(r.gameId);
             if (hasReplay) MakeRowClickable(row, r.gameId);
 
-            string modeText = isPve ? "PVE · " + r.difficulty : "PVP";
+            string modeText = isPve ? "PVE · " + r.difficulty : (r.mode == "ONLINE" ? "온라인" : "PVP");
             if (!string.IsNullOrEmpty(r.parentGameId)) modeText += " (" + r.branchTurn + "턴에서 이어하기)";
 
             string resultText = isPve ? (p1Won ? "승리" : "패배 (AI 승)") : r.winner + " 승";

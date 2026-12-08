@@ -46,7 +46,9 @@ public class ReplayUI : MonoBehaviour
         if (player == null) return;
 
         // 패널 자리만큼 게임 화면을 오른쪽으로 민다
-        gm.SetReplayViewport(PanelWidth * (Screen.height / RefHeight) / Screen.width);
+        gm.SetReplayViewport(PanelWidth * (Screen.height / RefHeight) / Screen.width, CoachReplayUI.PanelFraction);
+
+        if (CoachReplayUI.BlocksInput) return; // AI 코치 리포트가 떠 있는 동안은 그 화면이 키를 받는다
 
         if (confirmResume)
         {
@@ -96,7 +98,8 @@ public class ReplayUI : MonoBehaviour
 
         foreach (ReplayTurn t in player.Data.turns)
         {
-            rowTitles.Add(t.turn + ". P" + t.player + (t.isAI ? " (AI) " : " ") + TypeLabel(t.type));
+            string who = t.isAI ? (player.Data.mode == "ONLINE" ? " (온라인) " : " (AI) ") : " ";
+            rowTitles.Add(t.turn + ". P" + t.player + who + TypeLabel(t.type));
             rowDetails.Add(DetailLabel(t));
         }
     }
@@ -148,7 +151,7 @@ public class ReplayUI : MonoBehaviour
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
 
         GUI.DrawTexture(new Rect(0f, 0f, PanelWidth, RefHeight), panelTex);
-        GUI.enabled = !confirmResume; // 확인창이 떠 있는 동안 패널 조작은 막는다
+        GUI.enabled = !confirmResume && !CoachReplayUI.ReportOpen; // 확인창·리포트가 떠 있는 동안 패널 조작은 막는다
 
         float x = 20f;
         float w = PanelWidth - 40f;
@@ -229,11 +232,29 @@ public class ReplayUI : MonoBehaviour
             if (GUI.Button(row, GUIContent.none, buttonStyle)) player.SeekTo(i);
 
             GUI.Label(new Rect(row.x + 12f, row.y + 4f, row.width - 20f, 26f), rowTitles[i], rowTitleStyle);
+            DrawVerdict(row, i - 1);
             GUI.Label(new Rect(row.x + 12f, row.y + 28f, row.width - 20f, 22f), rowDetails[i], rowDetailStyle);
         }
         GUI.backgroundColor = oldBg;
 
         GUI.EndScrollView();
+    }
+
+    // AI 코치가 평가한 턴이면 행 오른쪽에 판정 기호를 붙인다 (!! ★ ◎ ○ ?! ? ??)
+    void DrawVerdict(Rect row, int turnIndex)
+    {
+        string symbol;
+        Color color;
+        if (turnIndex < 0 || CoachReplayUI.Instance == null) return;
+        if (!CoachReplayUI.Instance.TryGetVerdict(turnIndex, out symbol, out color)) return;
+
+        Color oldColor = rowTitleStyle.normal.textColor;
+        TextAnchor oldAnchor = rowTitleStyle.alignment;
+        rowTitleStyle.normal.textColor = color;
+        rowTitleStyle.alignment = TextAnchor.UpperRight;
+        GUI.Label(new Rect(row.x + 12f, row.y + 4f, row.width - 24f, 26f), symbol, rowTitleStyle);
+        rowTitleStyle.normal.textColor = oldColor;
+        rowTitleStyle.alignment = oldAnchor;
     }
 
     float BottomAreaHeight()

@@ -80,5 +80,6 @@ public static class GameRecords
         PlayerPrefs.DeleteKey(Key);
         PlayerPrefs.Save();
         ReplayStorage.DeleteAll();
+        CoachService.DeleteAll();
     }
 }

@@ -77,6 +77,29 @@ namespace QuoridorAI
             return best;
         }
 
+        // ---- 복기(AI 코치)용: 수를 고르지 않고 점수만 알려 준다. 수를 고르는 동작에는 영향이 없다 ----
+
+        public const int ScorePerStep = StepValue; // 점수 100 = 최단 거리 한 칸
+
+        // 탐색 범위 안에서 승리 / 패배가 확정된 점수인가
+        public static bool IsWinScore(int score) { return score >= WinScore - MaxPly - 1; }
+        public static bool IsLossScore(int score) { return score <= -(WinScore - MaxPly - 1); }
+
+        // 이 국면에서 봇이 따져 보는 수(말 이동 전부 + 효과가 큰 벽)를 buffer 에 채우고 개수를 반환한다
+        public int ListCandidates(QuoridorBoard board, int player, int[] buffer)
+        {
+            int n = Generate(board, player, 0);
+            if (n > buffer.Length) n = buffer.Length;
+            for (int i = 0; i < n; i++) buffer[i] = moves[0][i].action;
+            return n;
+        }
+
+        // 봇에 설정된 depth 로 읽는 ScoreAction (AI 코치가 쓴다)
+        public int ScoreAction(QuoridorBoard board, int player, int action)
+        {
+            return ScoreAction(board, player, action, depth);
+        }
+
         // player 가 action 을 뒀을 때의 점수를 player 입장에서 돌려준다 (action 포함 totalDepth 수 앞까지 읽음).
         // action 은 합법 수여야 한다. 보드는 호출 전 상태로 되돌려 놓는다.
         public int ScoreAction(QuoridorBoard board, int player, int action, int totalDepth)

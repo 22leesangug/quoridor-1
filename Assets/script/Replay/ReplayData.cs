@@ -103,6 +103,11 @@ public class ReplayData
     public float maxTime;            // 플레이어 한 명당 제한 시간(초)
     public int firstPlayer = 1;      // 선공
 
+    // 온라인 대전(mode = "ONLINE")일 때: 이 PC 에서 직접 둔 플레이어 (1 또는 2, 관전이면 0)와 양쪽 닉네임
+    public int localPlayer;
+    public string p1Name = "";
+    public string p2Name = "";
+
     // 이어하기로 만들어진 게임이면: 어느 게임의 몇 턴에서 갈라졌는지
     public string parentGameId = "";
     public int branchTurn;

@@ -46,6 +46,12 @@ public static class GameInput
         current = new KeyboardInputSource();
     }
 
+    // 온라인 대전: 이 PC 가 조종하는 플레이어(1 또는 2, 관전이면 0)의 키만 받는다
+    public static void UseOnline(int localPlayer)
+    {
+        current = new OnlineInputSource(localPlayer);
+    }
+
     public static ReplayInputSource UseReplay()
     {
         ReplayInputSource source = new ReplayInputSource();
@@ -70,6 +76,63 @@ public class KeyboardInputSource : IGameInputSource
     public bool GetMouseButtonDown(int button, int player)
     {
         return Input.GetMouseButtonDown(button);
+    }
+
+    public bool TryGetRecordedClick(int player, out int cellX, out int cellY)
+    {
+        cellX = cellY = -1;
+        return false;
+    }
+}
+
+// 온라인 대전: 내 플레이어의 키만 키보드에서 읽고, 상대 플레이어의 키는 항상 "안 눌림"이다
+// (상대의 수는 서버에서 받아 PlayerMovement.ApplyNetworkAction 으로 둔다).
+// 화면 분할이 아니므로 어느 자리든 WASD 와 방향키를 둘 다 쓸 수 있다.
+public class OnlineInputSource : IGameInputSource
+{
+    private readonly int localPlayer;
+
+    public OnlineInputSource(int localPlayer)
+    {
+        this.localPlayer = localPlayer;
+    }
+
+    bool Accepts(int player)
+    {
+        if (player != localPlayer) return false;
+        GameManager gm = GameManager.Instance;
+        if (OnlineMatch.ChatOpen) return false;  // 채팅을 치는 중
+        return gm == null || !gm.inputBlocked;   // 메뉴가 열려 있음
+    }
+
+    public bool GetKeyDown(KeyCode key, int player)
+    {
+        if (!Accepts(player)) return false;
+        if (!Input.GetKeyDown(key) && !Input.GetKeyDown(Alternate(key))) return false;
+        ReplayRecorder.RecordKey(key, player); // 로그에는 게임이 물어본 키로 남긴다
+        return true;
+    }
+
+    // 같은 방향의 다른 키 (WASD ↔ 방향키). 방향 키가 아니면 자기 자신
+    static KeyCode Alternate(KeyCode key)
+    {
+        switch (key)
+        {
+            case KeyCode.W: return KeyCode.UpArrow;
+            case KeyCode.S: return KeyCode.DownArrow;
+            case KeyCode.A: return KeyCode.LeftArrow;
+            case KeyCode.D: return KeyCode.RightArrow;
+            case KeyCode.UpArrow: return KeyCode.W;
+            case KeyCode.DownArrow: return KeyCode.S;
+            case KeyCode.LeftArrow: return KeyCode.A;
+            case KeyCode.RightArrow: return KeyCode.D;
+        }
+        return key;
+    }
+
+    public bool GetMouseButtonDown(int button, int player)
+    {
+        return Accepts(player) && Input.GetMouseButtonDown(button);
     }
 
     public bool TryGetRecordedClick(int player, out int cellX, out int cellY)

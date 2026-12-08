@@ -44,6 +44,7 @@ public class PlayerMovement : MonoBehaviour
     public bool CanShowMoveHints => GameManager.Instance != null && !GameManager.Instance.IsGameEnded &&
         !GameManager.Instance.isPaused && IsMyTurnNow() && !isWallMode &&
         !(GameManager.Instance.gameMode == GameManager.GameMode.PVE && playerNumber == 2) &&
+        !IsRemoteControlled &&
         Vector3.Distance(transform.position, targetPosition) <= .05f;
 
     // AI 관련 변수
@@ -66,6 +67,20 @@ public class PlayerMovement : MonoBehaviour
     {
         get { return GameManager.Instance.gameMode == GameManager.GameMode.PVE && playerNumber == 2; }
     }
+
+    // 온라인 대전에서 이 PC 가 조종하지 않는 말 (상대 또는 관전 중인 양쪽). 수는 서버에서 받아서 둔다
+    public bool IsRemoteControlled
+    {
+        get
+        {
+            return GameManager.Instance != null && GameManager.Instance.gameMode == GameManager.GameMode.ONLINE &&
+                   playerNumber != OnlineSession.LocalPlayer;
+        }
+    }
+
+    // 키 입력이 아니라 행동 번호로 둔 수 (AI, 온라인으로 받은 수). 로그에 결과를 따로 남긴다
+    private bool scriptedMove;
+    bool RecordsAsScripted { get { return IsAIControlled || scriptedMove; } }
 
     // 두 말이 모두 도착했는가 (도착 전에는 다음 행동을 받지 않는다)
     bool AllPawnsSettled()
@@ -200,7 +215,10 @@ public class PlayerMovement : MonoBehaviour
         string timeStr = string.Format("{0:00}:{1:00}", Mathf.FloorToInt(myTimer / 60), Mathf.FloorToInt(myTimer % 60));
 
         bool active = IsMyTurnNow() && !GameManager.Instance.IsGameEnded;
-        string infoText = $"Player {playerNumber}" + (active ? "  [내 차례]" : "") +
+        bool online = GameManager.Instance.gameMode == GameManager.GameMode.ONLINE;
+        string title = online ? OnlineSession.NameOf(playerNumber) : $"Player {playerNumber}";
+        string turnMark = (online && IsRemoteControlled) ? "  [차례]" : "  [내 차례]";
+        string infoText = title + (active ? turnMark : "") +
             $"\n시간: {timeStr}\n벽: {remainingWalls}";
         Matrix4x4 oldMatrix = GUI.matrix;
         float scale = Mathf.Min(Screen.height / 1080f, Screen.width / 960f);
@@ -218,7 +236,9 @@ public class PlayerMovement : MonoBehaviour
             style.normal.textColor = Color.white;
             GUI.Label(new Rect(width - 330, 30, 300, 100), infoText, style);
         }
-        if (playerNumber == 1 && !GameManager.Instance.IsGameEnded && !GameManager.Instance.isPaused && !ReplaySession.IsReplaying)
+        // 조작 안내는 한 번만: 보통은 Player 1 쪽에서, 온라인에서는 내가 조종하는 말 쪽에서 그린다
+        bool showHelp = online ? (playerNumber == OnlineSession.LocalPlayer) : (playerNumber == 1);
+        if (showHelp && !GameManager.Instance.IsGameEnded && !GameManager.Instance.isPaused && !ReplaySession.IsReplaying)
         {
             style.fontSize = 21;
             style.alignment = TextAnchor.LowerCenter;
@@ -373,6 +393,12 @@ public class PlayerMovement : MonoBehaviour
         return board;
     }
 
+    // 현재 씬의 보드 상태 (AI 추천 표시용)
+    public QuoridorBoard BuildBoardSnapshot()
+    {
+        return BuildBoardFromScene(FindOpponent());
+    }
+
     // QuoridorBoard 의 행동 번호를 실제 게임 동작으로 실행한다. 성공하면 true (턴도 넘어감)
     bool ExecuteBoardAction(QuoridorBoard board, int me, int action)
     {
@@ -384,7 +410,7 @@ public class PlayerMovement : MonoBehaviour
 
             ClearWallDraft();
             targetPosition = new Vector3(QuoridorBoard.CellToWorld(tx), transform.position.y, QuoridorBoard.CellToWorld(ty));
-            if (IsAIControlled) ReplayRecorder.NoteAIPawn(playerNumber, tx, ty); // 사람의 이동은 키/클릭으로 기록된다
+            if (RecordsAsScripted) ReplayRecorder.NoteAIPawn(playerNumber, tx, ty); // 사람의 이동은 키/클릭으로 기록된다
             CheckWinCondition();
             if (!GameManager.Instance.isTimeOver) GameManager.Instance.SwitchTurn();
             return true;
@@ -409,6 +435,18 @@ public class PlayerMovement : MonoBehaviour
         ghostWall.SetActive(false);
         isWallMode = false;
         return false;
+    }
+
+    // 온라인: 서버에서 받은 수(행동 번호)를, AI가 수를 둘 때와 같은 호출로 둔다. 성공하면 true (턴도 넘어감)
+    public bool ApplyNetworkAction(int action)
+    {
+        PlayerMovement opponent = FindOpponent();
+        if (opponent == null) return false;
+
+        scriptedMove = true;
+        bool done = ExecuteBoardAction(BuildBoardFromScene(opponent), playerNumber - 1, action);
+        scriptedMove = false;
+        return done;
     }
 
     // 리플레이: 로그에 저장된 AI의 수를, AI가 실제로 수를 둘 때와 같은 호출로 재현한다.
@@ -1035,7 +1073,7 @@ public class PlayerMovement : MonoBehaviour
             GameObject newWall = Instantiate(wallPrefab, ghostWall.transform.position, ghostWall.transform.rotation);
             GroundWall(newWall.transform);
             QuoridorWallRegistry.Register(newWall.transform); // AI가 보드 상태를 읽을 때 사용
-            if (IsAIControlled) ReplayRecorder.NoteAIWall(playerNumber, newWall.transform.position, newWall.transform.rotation);
+            if (RecordsAsScripted) ReplayRecorder.NoteAIWall(playerNumber, newWall.transform.position, newWall.transform.rotation);
             int layerId = LayerMask.NameToLayer("Wall");
             if (layerId != -1)
             {

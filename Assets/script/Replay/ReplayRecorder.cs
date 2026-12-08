@@ -9,6 +9,9 @@ public class ReplayRecorder
 {
     public static ReplayRecorder Active { get; private set; }
 
+    // 가장 최근에 끝난 게임의 로그 (결과 창의 "AI 코치 복기"가 사용)
+    public static ReplayData LastFinished { get; private set; }
+
     public ReplayData Data { get; private set; }
 
     private GameManager gm;
@@ -33,10 +36,18 @@ public class ReplayRecorder
         r.Data.maxTime = gameManager.maxTime;
         r.Data.firstPlayer = firstPlayer;
 
+        if (gameManager.gameMode == GameManager.GameMode.ONLINE)
+        {
+            r.Data.localPlayer = OnlineSession.LocalPlayer;
+            r.Data.p1Name = OnlineSession.NameOf(1);
+            r.Data.p2Name = OnlineSession.NameOf(2);
+        }
+
         r.FindPlayers();
         r.lastBoard = r.Capture();
         r.Data.initialBoard = r.Capture();
 
+        LastFinished = null;
         Active = r;
     }
 
@@ -58,6 +69,12 @@ public class ReplayRecorder
         d.finished = false;
         d.winner = "";
         d.reason = "";
+        if (d.mode == "ONLINE")
+        {
+            // 온라인 대전의 기록에서 이어하면, 이 PC 에서 둘이 두는 대전이 된다
+            d.mode = "PVP";
+            d.localPlayer = 0;
+        }
         r.Data = d;
 
         r.FindPlayers();
@@ -156,6 +173,7 @@ public class ReplayRecorder
         r.Data.winner = winner;
         r.Data.reason = reason;
         r.Persist(false);
+        LastFinished = r.Data;
         Active = null;
     }
 
@@ -206,7 +224,8 @@ public class ReplayRecorder
         ReplayTurn t = new ReplayTurn();
         t.turn = Data.turns.Count + 1;
         t.player = player;
-        t.isAI = IsAIPlayer(player);
+        // 키 입력이 아니라 결과로 남긴 수: AI 의 수, 온라인에서 받은 수
+        t.isAI = IsAIPlayer(player) || pendingAI != null;
         t.keys = new List<ReplayKey>(pendingKeys);
         t.p1TimeEnd = gm.p1Timer;
         t.p2TimeEnd = gm.p2Timer;
