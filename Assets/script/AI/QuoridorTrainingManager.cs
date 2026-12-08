@@ -47,6 +47,10 @@ namespace QuoridorAI
         [Tooltip("수읽기 봇이 읽는 깊이의 최댓값. 판마다 1 ~ 이 값 중 무작위로 정한다 (약한 상대부터 단계적으로 배우도록)")]
         [Range(1, 6)] public int searchBotMaxDepth = 3;
 
+        [Tooltip("수읽기 봇 판 중 깊은 수읽기 봇(searchBotDeepDepth 수)과 두는 비율. 나머지는 1~searchBotMaxDepth 수 중 무작위")]
+        [Range(0f, 1f)] public float deepSearchRate = 0.5f;
+        [Range(1, 6)] public int searchBotDeepDepth = 5;
+
         [Tooltip("수읽기 봇이 벽 10개를 다 가지고 시작하는 비율 (나머지 판은 1~9개 중 무작위)")]
         [Range(0f, 1f)] public float fullStrengthSearchRate = 0.5f;
 
