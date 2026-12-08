@@ -5,7 +5,7 @@
 | 파일 | 역할 |
 |---|---|
 | `Assets/script/AI/QuoridorBoard.cs` | 물리 없이 동작하는 쿼리도 규칙 엔진 (말 이동·점프·대각선, 벽 겹침/교차, BFS 최단거리, 합법 수 계산) |
-| `Assets/script/AI/QuoridorAgent.cs` | ML-Agents 에이전트 (관측 438개, 행동 140가지 + Action Mask) |
+| `Assets/script/AI/QuoridorAgent.cs` | ML-Agents 에이전트 (관측 706개, 행동 140가지 + Action Mask) |
 | `Assets/script/AI/QuoridorTrainingManager.cs` / `QuoridorTrainingEnv.cs` | 셀프플레이 학습 환경 (보드 여러 판을 동시에 실행) |
 | `Assets/script/AI/QuoridorRLBrain.cs` | 실제 게임(PVE)에서 학습된 모델(.onnx)로 수를 고름 |
 | `Assets/script/AI/Editor/QuoridorRLMenu.cs` | 상단 메뉴 `Quoridor` (학습 씬 생성, Player 2에 브레인 추가) |
@@ -37,7 +37,7 @@ mlagents-learn --help      # 도움말이 나오면 성공
 ## 3. 학습 씬 만들기
 
 Unity 상단 메뉴 **Quoridor > Create RL Training Scene** → `Assets/Scenes/QuoridorTraining.unity` 가 생성됩니다.
-`QuoridorTraining` 오브젝트의 Inspector 에서 동시 판 수(`environmentCount`, 기본 32), 보조 보상(`shapingScale`), 수 제한(`maxPliesPerGame`, 기본 120), 규칙 기반 상대 비율(`botEnvironmentRatio`, 기본 0.25)을 조절할 수 있습니다.
+`QuoridorTraining` 오브젝트의 Inspector 에서 동시 판 수(`environmentCount`, 기본 32), 보조 보상(`shapingScale`), 수 제한(`maxPliesPerGame`, 기본 120), 규칙 기반 상대 비율(`botEnvironmentRatio`, 기본 0.5)을 조절할 수 있습니다.
 
 > 학습 환경 코드나 이 값들을 바꾼 뒤에는 학습용 빌드(`quoridor_train`)를 다시 만들고, 새 `--run-id` 로 처음부터 학습해야 합니다.
 
@@ -52,7 +52,7 @@ mlagents-learn ml-agents/quoridor_selfplay.yaml --run-id=quoridor_v1
 - 중단: 터미널에서 `Ctrl + C` (그 시점까지의 모델이 저장됨)
 - 이어서 학습: 같은 명령 뒤에 `--resume`
 - 그래프 보기: 다른 터미널에서 `tensorboard --logdir results` → 브라우저에서 http://localhost:6006
-  - `Quoridor/WinRateVsBot` (규칙 기반 봇 상대 승률) 이 오르는지를 실력 기준으로 봅니다. 체크포인트도 이 수치로 고르세요.
+  - `Quoridor/WinRateVsRunner`, `Quoridor/WinRateVsBlocker`, `Quoridor/WinRateVsOpening` (직진 봇 / 벽 막기 봇 / 오프닝 봇 상대 승률) 이 오르는지를 실력 기준으로 봅니다. 체크포인트도 이 수치로 고르세요.
   - `Quoridor/PlyLimitRate` (수 제한에 걸린 판 비율) 는 낮게 유지되어야 합니다. 계속 오르면 버티기 수순으로 굳고 있는 것입니다.
   - `Self-play/ELO` 는 자기 과거 버전 상대 수치라 참고용입니다 (봇과 둔 판도 섞여 집계됩니다).
   - Unity Console / Player 로그에도 2000판마다 같은 통계가 출력됩니다.
@@ -77,12 +77,12 @@ CPU 기준으로 수백만 스텝(수 시간~하루)은 돌려야 쓸 만한 수
 ## 6. 설계 요약 (보고서용)
 
 - **알고리즘**: PPO (Proximal Policy Optimization) + Self-Play. 두 에이전트(Team 0/1)가 같은 정책을 공유하며, 과거 버전의 자기 자신과 대국하면서 학습 (ELO 로 실력 추적)
-- **관측 (438)**: 내 위치/상대 위치 one-hot(81×2), 가로·세로 벽 중심(64×2), 막힌 칸 경계(72×2), 남은 벽 수 2개, 양쪽 BFS 최단거리 2개
+- **관측 (706)**: 내 위치/상대 위치 one-hot(81×2), 가로·세로 벽 중심(64×2), 막힌 칸 경계(72×2), 남은 벽 수 2개, 양쪽 BFS 최단거리 2개, 말 이동별 거리 변화(12), 벽별 상대 거리 증가(64×2), 벽별 내 거리 증가(64×2)
   - 항상 "내가 아래에서 위로 간다"는 시점으로 보드를 180도 회전해서 보여 주므로, 하나의 정책이 선공/후공 모두 둘 수 있음
 - **행동 (140)**: 말 이동 12가지(한 칸 4, 직선 점프 4, 대각선 4) + 가로벽 64 + 세로벽 64
   - 규칙상 불가능한 수(벽 겹침·교차, 상대 길을 완전히 막는 벽, 벽 없음)는 **Action Masking** 으로 아예 선택하지 못하게 함
 - **보상**: 승리 +1, 패배 -1. 120수를 넘기면 목표에 더 가까운 쪽의 판정승(+0.5 / -0.5), 거리가 같으면 양쪽 모두 -0.2 (무승부로 버티는 수순을 막기 위함). 보조 보상은 제로섬으로, 수를 둔 쪽에 `0.01 × Δ(상대 최단거리 − 내 최단거리)`, 상대에게 같은 크기의 벌점
-- **상대**: 전체 판의 75%는 셀프플레이, 25%는 규칙 기반 봇(최단 경로 직진 봇 / 상대 경로를 막는 벽 봇, 10% 무작위 이동)과 대국. 자기 과거 버전만 상대하면 벽을 낭비하는 수순으로 굳어지는 것을 막는다
+- **상대**: 전체 판의 50%는 셀프플레이, 50%는 규칙 기반 봇과 대국. 규칙 기반 봇 판의 40%는 오프닝(정석) 봇(Standard / Sidewall / Shiller / Shatranj / Rush 중 하나를 선공으로 둔 뒤 벽 막기 봇처럼 진행), 나머지는 최단 경로 직진 봇 25% / 상대 경로를 막는 벽 봇 75% (10% 무작위 이동). 벽 막기 봇은 절반의 판에서 벽 10개, 나머지 판에서는 1~9개 중 무작위 개수로 시작해 난이도에 단계를 둔다. 자기 과거 버전만 상대하면 벽을 낭비하는 수순으로 굳어지는 것을 막는다
 - **난이도**: Hard = 결정적(argmax) 추론, Normal = 확률적 샘플링, Beginner = 30% 무작위 + 확률적 샘플링 (난이도별로 다른 체크포인트 사용 가능)
 
 ## 문제 해결

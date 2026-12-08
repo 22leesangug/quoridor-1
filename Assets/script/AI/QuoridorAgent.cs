@@ -16,7 +16,7 @@ namespace QuoridorAI
 
     // =========================================================
     // 쿼리도 강화학습 에이전트 (ML-Agents)
-    //  - 관측: QuoridorBoard.WriteObservation (정규화 시점, 438개)
+    //  - 관측: QuoridorBoard.WriteObservation (정규화 시점, 706개)
     //  - 행동: 이산 1개 브랜치, 140가지 (불가능한 수는 Action Mask 로 차단)
     //  - 결정은 호스트가 자기 차례일 때 RequestDecision() 으로 요청한다
     // =========================================================

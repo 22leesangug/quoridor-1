@@ -40,7 +40,13 @@ namespace QuoridorAI
 
         // 관측값 크기: 내 위치(81) + 상대 위치(81) + 가로벽(64) + 세로벽(64)
         //            + 막힌 세로이동 칸경계(9*8) + 막힌 가로이동 칸경계(8*9) + 남은 벽/최단거리(4)
-        public const int ObservationSize = Size * Size * 2 + WallActionsPerOrientation * 2 + Size * WallGrid * 2 + 4; // 438
+        //            + 말 이동별 거리 변화(12) + 벽별 상대 거리 증가(64*2) + 벽별 내 거리 증가(64*2)
+        // 뒤의 세 가지는 "이 수를 두면 최단 거리가 어떻게 바뀌는지"를 미리 계산해 준 값이다.
+        // 이것이 없으면 신경망이 미로에서 길을 못 찾고 제자리를 맴돌거나, 효과 없는 벽을 놓는다.
+        public const int BaseObservationSize = Size * Size * 2 + WallActionsPerOrientation * 2 + Size * WallGrid * 2 + 4; // 438
+        public const int ObservationSize = BaseObservationSize + PawnActions + WallActionsPerOrientation * 4;            // 706
+
+        const int MaxWallGainFeature = 8; // 벽 하나로 늘어나는 거리를 이 값으로 나눠 0~1 로 만든다
 
         public const int NoPath = 999;
 
@@ -497,8 +503,52 @@ namespace QuoridorAI
             // 남은 벽 수, 최단 거리
             buf[o++] = wallsLeft[player] / (float)MaxWalls;
             buf[o++] = wallsLeft[opp] / (float)MaxWalls;
-            buf[o++] = System.Math.Min(ShortestPath(player), 40) / 40f;
-            buf[o++] = System.Math.Min(ShortestPath(opp), 40) / 40f;
+            int myDist = ShortestPath(player);
+            int oppDist = ShortestPath(opp);
+            buf[o++] = System.Math.Min(myDist, 40) / 40f;
+            buf[o++] = System.Math.Min(oppDist, 40) / 40f;
+
+            // 말 이동별 거리 변화 (정규화 행동 번호 순서). 둘 수 없는 이동은 0,
+            // 한 칸 가까워지면 0.75, 그대로면 0.5, 멀어지면 0.25 (점프로 두 칸 줄면 1)
+            int goal = GoalRow(player);
+            GetPawnMoves(player, moveBuffer);
+            foreach (var m in moveBuffer)
+            {
+                int d = ShortestPathFrom(m.x, m.y, goal);
+                float v = 0.5f + 0.25f * (myDist - d);
+                buf[o + CanonicalAction(m.action, player)] = v < 0.05f ? 0.05f : (v > 1f ? 1f : v);
+            }
+            o += PawnActions;
+
+            // 벽별 효과: 그 벽을 놓으면 상대 / 내 최단 거리가 몇 칸 늘어나는지 (놓을 수 없는 벽은 0)
+            // 순서: 상대-가로(64), 상대-세로(64), 나-가로(64), 나-세로(64)
+            if (wallsLeft[player] > 0)
+            {
+                for (int ori = 0; ori < 2; ori++)
+                {
+                    bool horizontal = ori == 0;
+                    for (int wy = 0; wy < WallGrid; wy++)
+                    {
+                        for (int wx = 0; wx < WallGrid; wx++)
+                        {
+                            if (!IsWallSpotFree(horizontal, wx, wy)) continue;
+
+                            SetWallEdges(horizontal, wx, wy, true);
+                            int dOpp = ShortestPath(opp);
+                            int dMe = ShortestPath(player);
+                            SetWallEdges(horizontal, wx, wy, false);
+                            if (dOpp >= NoPath || dMe >= NoPath) continue; // 길을 완전히 막는 벽은 둘 수 없다
+
+                            int cx = flip ? WallGrid - 1 - wx : wx;
+                            int cy = flip ? WallGrid - 1 - wy : wy;
+                            int idx = ori * WallActionsPerOrientation + cy * WallGrid + cx;
+                            buf[o + idx] = System.Math.Min(dOpp - oppDist, MaxWallGainFeature) / (float)MaxWallGainFeature;
+                            buf[o + WallActionsPerOrientation * 2 + idx] = System.Math.Min(dMe - myDist, MaxWallGainFeature) / (float)MaxWallGainFeature;
+                        }
+                    }
+                }
+            }
+            o += WallActionsPerOrientation * 4;
         }
 
         static int CellIndex(int x, int y, bool flip)

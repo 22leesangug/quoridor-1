@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+﻿#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -92,27 +92,31 @@ public class QuoridorRuntimeQA : MonoBehaviour
         Record("Resume restores time scale", !gm.isPaused && Time.timeScale == 1);
 
         Call(p1, "ToggleMode");
-        p1.ghostWall.transform.position = new Vector3(-54, .5f, -66);
+        p1.ghostWall.transform.position = new Vector3(-54, 8.5f, -66);
         Record("Stock/outside wall position rejected", !(bool)Call(p1, "IsValidPosition"));
-        p1.ghostWall.transform.position = new Vector3(600, .5f, 600);
+        p1.ghostWall.transform.position = new Vector3(600, 8.5f, 600);
         Record("Far outside wall position rejected", !(bool)Call(p1, "IsValidPosition"));
-        p1.ghostWall.transform.position = new Vector3(0, .5f, 0);
+        p1.ghostWall.transform.position = new Vector3(0, 8.5f, 0);
         Record("Off-grid wall position rejected", !(bool)Call(p1, "IsValidPosition"));
-        p1.ghostWall.transform.position = new Vector3(-42, .5f, -42);
+        p1.ghostWall.transform.position = new Vector3(-42, 8.5f, -42);
         p1.ghostWall.transform.rotation = Quaternion.Euler(90, 0, 0);
         Physics.SyncTransforms();
         Record("Legal wall accepted", (bool)Call(p1, "IsValidPosition"));
         Call(p1, "PlaceWall");
+        bool groundedPlaced=true;
+        foreach(var wallTransform in QuoridorWallRegistry.GetWalls())
+            if(wallTransform!=null)groundedPlaced &= Mathf.Abs(wallTransform.GetComponentInChildren<Renderer>().bounds.min.y+.5f)<.02f;
+        Record("Placed walls do not penetrate board base",groundedPlaced);
         Record("Wall spends one stock and ends turn", p1.remainingWalls == 9 && gm.currentTurn == GameManager.TurnState.Player2);
         yield return null;
         Call(p2, "ToggleMode");
-        p2.ghostWall.transform.position = new Vector3(-42, .5f, -42);
+        p2.ghostWall.transform.position = new Vector3(-42, 8.5f, -42);
         p2.ghostWall.transform.rotation = Quaternion.Euler(90, 0, 0);
         Physics.SyncTransforms();
         Record("Overlapping wall rejected", !(bool)Call(p2, "IsValidPosition"));
-        p2.ghostWall.transform.position = new Vector3(-42, .5f, -30);
+        p2.ghostWall.transform.position = new Vector3(-42, 8.5f, -30);
         Record("Half-overlapping wall rejected", !(bool)Call(p2, "IsValidPosition"));
-        p2.ghostWall.transform.position = new Vector3(-42, .5f, -42);
+        p2.ghostWall.transform.position = new Vector3(-42, 8.5f, -42);
         p2.ghostWall.transform.rotation = Quaternion.Euler(90, 90, 0);
         Record("Crossing wall rejected", !(bool)Call(p2, "IsValidPosition"));
         gm.EndGame("Player 1", "항복");
@@ -194,12 +198,23 @@ public class QuoridorRuntimeQA : MonoBehaviour
             }
         }
         Record("Main menu buttons fit the window", buttonsVisible);
+        RectTransform quitRect=null,ruleRect=null;
+        foreach(var button in FindObjectsOfType<Button>())
+            for(int i=0;i<button.onClick.GetPersistentEventCount();i++)
+            {
+                string method=button.onClick.GetPersistentMethodName(i);
+                if(method=="OnClickQuit")quitRect=(RectTransform)button.transform;
+                if(method=="OnClickRule")ruleRect=(RectTransform)button.transform;
+            }
+        Record("Quit matches menu button width and alignment",quitRect!=null && ruleRect!=null && Vector2.Distance(quitRect.sizeDelta,ruleRect.sizeDelta)<.01f && Mathf.Abs(quitRect.anchoredPosition.x-ruleRect.anchoredPosition.x)<.01f);
         var main = FindObjectOfType<MainMenuManager>();
         GameSettings.Difficulty = GameSettings.AIDifficulty.Hard;
-        main.OnClickSetting();
+        main.GetComponent<BlockMenuDesignGallery>().InvokeMenuAction(0);
         yield return null;
         var settings = FindObjectOfType<SettingsPanel>();
-        Record("Main settings opens", settings != null && settings.isActiveAndEnabled);
+        Record("PVE opens settings before entering match", settings != null && settings.isActiveAndEnabled && SceneManager.GetActiveScene().name == "MainUI");
+        Record("PVE includes AI difficulty", settings.difficultyRoot.activeSelf);
+        Record("Board-themed settings layout is installed", settings.GetComponent<BoardSettingsStyle>() != null && settings.firstPlayer1Toggle.transform.parent == settings.transform);
         if (settings != null)
         {
             Record("Settings shows saved first player", settings.firstPlayer2Toggle.isOn && !settings.firstPlayer1Toggle.isOn,
@@ -211,12 +226,40 @@ public class QuoridorRuntimeQA : MonoBehaviour
             settings.playTimeInput.text = "0";
             Call(settings, "OnPlayTimeEndEdit", "0");
             Record("Settings clamps time to 1 minute", settings.playTimeInput.text == "1");
+            settings.playTimeInput.text = "5";
+            settings.transform.Find("MoreTime").GetComponent<Button>().onClick.Invoke();
+            Record("Time plus button increments minutes", settings.playTimeInput.text == "6");
+            settings.transform.Find("LessTime").GetComponent<Button>().onClick.Invoke();
+            Record("Time minus button decrements minutes", settings.playTimeInput.text == "5");
+            yield return null;
+            Record("PVE settings uses full centered layout", ((RectTransform)settings.transform).sizeDelta == new Vector2(760,720) && ((RectTransform)settings.transform).anchoredPosition == Vector2.zero);
+            Record("PVE AI choice maps to player 2 on the left", settings.firstPlayer2Toggle.GetComponentInChildren<Text>().text == "AI" && ((RectTransform)settings.firstPlayer2Toggle.transform).anchoredPosition.x == 48);
+            Record("PVE user choice maps to player 1 on the right", ((RectTransform)settings.firstPlayer1Toggle.transform).anchoredPosition.x == 388);
+            Record("Time input is visible above panel background", settings.playTimeInput.textComponent.isActiveAndEnabled && settings.playTimeInput.transform.GetSiblingIndex() > settings.transform.Find("Panel").GetSiblingIndex() && settings.playTimeInput.textComponent.rectTransform.rect.height > 0);
             yield return Capture("main-settings.png");
             settings.Close();
             Record("Closing settings preserves selected values", GameSettings.FirstPlayer == 2 && GameSettings.Difficulty == GameSettings.AIDifficulty.Hard);
             Record("Settings closes and releases blocker", !settings.gameObject.activeSelf && (settings.blocker == null || !settings.blocker.activeSelf));
         }
-        main.OnClickRecord();
+        main.GetComponent<BlockMenuDesignGallery>().InvokeMenuAction(1);
+        yield return null;
+        settings = FindObjectOfType<SettingsPanel>();
+        Record("PVP opens settings without AI difficulty", settings != null && !settings.difficultyRoot.activeSelf && SceneManager.GetActiveScene().name == "MainUI");
+        yield return null;
+        Record("PVP settings removes the empty difficulty row", ((RectTransform)settings.transform).sizeDelta == new Vector2(760,560));
+        yield return Capture("pvp-start-settings.png");
+        settings.Close();
+        Record("PVP settings preserves PVE difficulty", GameSettings.Difficulty == GameSettings.AIDifficulty.Hard);
+        main.GetComponent<BlockMenuDesignGallery>().InvokeMenuAction(1);
+        settings.StartMatch();
+        yield return null;
+        yield return new WaitForSeconds(.4f);
+        Record("Start button launches configured PVP match", GameManager.Instance != null && GameManager.Instance.gameMode == GameManager.GameMode.PVP);
+        SceneManager.LoadScene("MainUI");
+        yield return null;
+        yield return new WaitForSeconds(.3f);
+        main = FindObjectOfType<MainMenuManager>();
+        main.GetComponent<BlockMenuDesignGallery>().InvokeMenuAction(2);
         yield return null;
         yield return new WaitForSeconds(.3f);
         var records = FindObjectOfType<RecordUIManager>();
@@ -248,6 +291,27 @@ public class QuoridorRuntimeQA : MonoBehaviour
         foreach (var renderer in hints.GetComponentsInChildren<MeshRenderer>())
             markerSizeValid &= renderer.bounds.size.x <= 10f && renderer.bounds.size.z <= 10f;
         Record("Move markers fit within single tiles", markerSizeValid);
+        var arrowMaterial = typeof(QuoridorMoveHints).GetField("material", Flags).GetValue(hints) as Material;
+        Record("Move arrows are translucent", arrowMaterial != null && arrowMaterial.color.a > .15f && arrowMaterial.color.a <= .32f);
+        var arrowMesh = typeof(QuoridorMoveHints).GetField("arrow", Flags).GetValue(hints) as Mesh;
+        Record("Rounded arrows have shallow bevels", arrowMesh != null && arrowMesh.vertexCount > 30 && arrowMesh.bounds.size.y > .2f && arrowMesh.bounds.size.y < .6f);
+
+        var markerList = typeof(QuoridorMoveHints).GetField("markers", Flags).GetValue(hints) as System.Collections.Generic.List<GameObject>;
+        float low=float.MaxValue, high=float.MinValue;
+        Vector3 startPosition=markerList[0].transform.position;
+        bool stableCell=true;
+        for(int frame=0;frame<16;frame++)
+        {
+            yield return new WaitForSeconds(.1f);
+            var position=markerList[0].transform.position;
+            low=Mathf.Min(low,position.y);high=Mathf.Max(high,position.y);
+            stableCell &= Mathf.Abs(position.x-startPosition.x)<.01f && Mathf.Abs(position.z-startPosition.z)<.01f;
+            yield return Capture("hover-"+frame.ToString("00")+".png");
+        }
+        Record("Arrows visibly hover above their destination without drifting", high-low>1.2f && low>1.7f && stableCell);
+        Color top=arrowMesh.colors[arrowMesh.vertexCount-1];
+        Record("Arrow surface is light neutral gray", Mathf.Abs(top.r-top.b)<.04f && top.r>.9f);
+        CheckPrivateHints(hints,gm,1);
         yield return Capture("move-hints.png");
         CheckCameraBounds(gm, "initial");
         Record("Off-board move rejected", !p1.TryMoveToCell(-1, 0));
@@ -256,11 +320,26 @@ public class QuoridorRuntimeQA : MonoBehaviour
         Record("Old player cannot move twice", !p1.TryMoveToCell(4, 2));
         yield return new WaitForSeconds(.5f);
         Record("P2 has matching move markers", hints.VisibleCount == p2.GetLegalMoves().Count);
+        CheckPrivateHints(hints,gm,2);
+        yield return Capture("p2-private-arrows.png");
         Record("P2 highlighted destination is playable", p2.TryMoveToCell(4, 7));
         yield return new WaitForSeconds(.5f);
 
         Call(p1, "ToggleMode");
-        p1.ghostWall.transform.position = new Vector3(6, .5f, -30);
+        Vector3 stockOrigin = p1.ghostWall.transform.position;
+        bool stocksGrounded=true;
+        foreach(var stock in (System.Collections.Generic.List<GameObject>)typeof(PlayerMovement).GetField("stockWalls",Flags).GetValue(p1))
+            stocksGrounded &= Mathf.Abs(stock.GetComponentInChildren<Renderer>().bounds.min.y + .5f)<.02f;
+        Record("All stock walls stand on the board surface",stocksGrounded);
+        Record("Preview bottom sits on board surface",Mathf.Abs(p1.ghostWall.GetComponentInChildren<Renderer>().bounds.min.y + .5f)<.02f);
+        Record("New preview starts on remaining stock", System.Array.Exists(p1.initialWallPositions, p => Vector3.Distance(p, stockOrigin) < .01f));
+        Record("New preview starts at leftmost stock", Vector3.Distance(stockOrigin,p1.initialWallPositions[0]) < .01f);
+        Call(p1, "MoveWallPreview", Vector3.forward);
+        Record("Stock preview moves straight forward from its rack", Vector3.Distance(p1.ghostWall.transform.position, stockOrigin + Vector3.forward * p1.moveDistance) < .01f);
+
+        Record("Owner sees preview and opponent cannot", (gm.cameraP1.cullingMask & (1 << p1.ghostWall.layer)) != 0 && (gm.cameraP2.cullingMask & (1 << p1.ghostWall.layer)) == 0);
+        Record("P2 preview is also private", (gm.cameraP2.cullingMask & (1 << p2.ghostWall.layer)) != 0 && (gm.cameraP1.cullingMask & (1 << p2.ghostWall.layer)) == 0);
+        p1.ghostWall.transform.position = new Vector3(6, 8.5f, -30);
         p1.ghostWall.transform.rotation = Quaternion.Euler(90, 90, 0);
         Vector3 draftPosition = p1.ghostWall.transform.position;
         Quaternion draftRotation = p1.ghostWall.transform.rotation;
@@ -276,12 +355,15 @@ public class QuoridorRuntimeQA : MonoBehaviour
         Record("Tab restores draft position and rotation", p1.ghostWall.transform.position == draftPosition && Quaternion.Angle(p1.ghostWall.transform.rotation, draftRotation) < .01f);
         Call(p1, "ToggleMode");
         Record("Tab cancels while preserving preview", !p1.IsWallMode && p1.ghostWall.activeSelf);
+        Record("Invalid move does not discard parked draft", !p1.TryMoveToCell(-1, 0) && p1.ghostWall.activeSelf);
         Record("Parked draft does not block legal movement", p1.TryMoveToCell(4, 2));
+        Record("Accepted pawn move hides parked preview immediately", !p1.ghostWall.activeSelf);
         yield return new WaitForSeconds(.5f);
         p2.TryMoveToCell(4, 6);
         yield return new WaitForSeconds(.5f);
         Call(p1, "ToggleMode");
-        Record("Draft survives both players taking turns", p1.ghostWall.transform.position == draftPosition && Quaternion.Angle(p1.ghostWall.transform.rotation, draftRotation) < .01f);
+        Record("Pawn move clears previous draft and next Tab starts from stock", p1.ghostWall.transform.position != draftPosition && System.Array.Exists(p1.initialWallPositions, p => Vector3.Distance(p, p1.ghostWall.transform.position) < .01f));
+        p1.ghostWall.transform.SetPositionAndRotation(draftPosition,draftRotation);
         Call(p1, "PlaceWall");
         Record("Restored draft places exactly one wall", p1.remainingWalls == 9 && !p1.ghostWall.activeSelf && gm.currentTurn == GameManager.TurnState.Player2);
 
@@ -299,7 +381,7 @@ public class QuoridorRuntimeQA : MonoBehaviour
         yield return new WaitForSeconds(.3f);
         gm = GameManager.Instance; p1 = gm.player1.GetComponent<PlayerMovement>(); p2 = gm.player2.GetComponent<PlayerMovement>();
         PositionPawn(p1, 4, 3); PositionPawn(p2, 4, 4);
-        var wall = Instantiate(p1.wallPrefab, new Vector3(QuoridorBoard.WallIndexToWorld(4), .5f, QuoridorBoard.WallIndexToWorld(4)), Quaternion.Euler(90, 90, 0));
+        var wall = Instantiate(p1.wallPrefab, new Vector3(QuoridorBoard.WallIndexToWorld(4), 8.5f, QuoridorBoard.WallIndexToWorld(4)), Quaternion.Euler(90, 90, 0));
         QuoridorWallRegistry.Register(wall.transform);
         Physics.SyncTransforms();
         moves = p1.GetLegalMoves();
@@ -317,6 +399,25 @@ public class QuoridorRuntimeQA : MonoBehaviour
             CheckCameraBounds(gm, size.x + "x" + size.y);
             yield return Capture("board-" + size.x + "x" + size.y + ".png");
         }
+        gm.RestartGame();
+        yield return null;
+        yield return new WaitForSecondsRealtime(.3f);
+        gm = GameManager.Instance; p1 = gm.player1.GetComponent<PlayerMovement>(); p2 = gm.player2.GetComponent<PlayerMovement>();
+        PositionPawn(p1, 0, 0);
+        var barrier = Instantiate(p1.wallPrefab, new Vector3(QuoridorBoard.WallIndexToWorld(1), 8.5f, QuoridorBoard.WallIndexToWorld(0)), Quaternion.Euler(90, 0, 0));
+        QuoridorWallRegistry.Register(barrier.transform);
+        Call(p1, "ToggleMode");
+        p1.ghostWall.transform.SetPositionAndRotation(new Vector3(QuoridorBoard.WallIndexToWorld(0), 8.5f, QuoridorBoard.WallIndexToWorld(1)), Quaternion.Euler(90,90,0));
+        Record("Private preview still rejects walls that seal a player path", (bool)Call(p1,"DoesWallBlockPath"));
+        Call(p1,"PlaceWall");
+        Record("Path-blocking wall does not consume stock or turn", p1.remainingWalls == 10 && gm.currentTurn == GameManager.TurnState.Player1);
+        p1.CancelWallPreview();
+        gm.currentTurn = GameManager.TurnState.Player2;
+        Call(p2,"ToggleMode");
+        Vector3 p2Stock = p2.ghostWall.transform.position;
+        Record("P2 starts at its own leftmost stock", Vector3.Distance(p2Stock,p2.initialWallPositions[0])<.01f);
+        Call(p2,"MoveWallPreview",Vector3.back);
+        Record("P2 stock preview moves toward board in mirrored direction", Vector3.Distance(p2.ghostWall.transform.position, p2Stock + Vector3.back * p2.moveDistance) < .01f);
         GameManager.SelectMode = GameManager.GameMode.PVE;
         SceneManager.LoadScene("SampleScene");
         yield return null;
@@ -336,6 +437,19 @@ public class QuoridorRuntimeQA : MonoBehaviour
         player.transform.position = position;
         typeof(PlayerMovement).GetField("targetPosition", Flags).SetValue(player, position);
         Physics.SyncTransforms();
+    }
+
+    void CheckPrivateHints(QuoridorMoveHints hints,GameManager gm,int owner)
+    {
+        bool privateOnly=true;
+        var own=owner==1?gm.cameraP1:gm.cameraP2;
+        var other=owner==1?gm.cameraP2:gm.cameraP1;
+        foreach(var renderer in hints.GetComponentsInChildren<MeshRenderer>())
+        {
+            int mask=1<<renderer.gameObject.layer;
+            privateOnly &= (own.cullingMask&mask)!=0 && (other.cullingMask&mask)==0;
+        }
+        Record("Only active player's camera sees arrows and shadows P"+owner,privateOnly && hints.VisibleCount>0);
     }
 
     void CheckCameraBounds(GameManager gm, string label)

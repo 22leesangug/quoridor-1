@@ -88,7 +88,7 @@ public static class QuoridorQA
                 if (rules != null && rules.pages != null && rules.pages.Length >= 4)
                 {
                     rules.pages[3].body =
-                        "• Player 1: WASD / Player 2: 방향키. 초록색 이동 화살표을 클릭해도 이동합니다.\n" +
+                        "• Player 1: WASD / Player 2: 방향키. 이동 화살표를 클릭해도 이동합니다.\n" +
                         "• 상대 뒤가 막히면 대각선 이동 가능한 칸도 표시됩니다.\n" +
                         "• Tab: 벽 배치 / 말 이동. 벽 배치 중 Tab 또는 Backspace로 취소하면 투명한 미리보기와 위치·회전을 보관합니다. 다시 Tab으로 이어서 배치합니다.\n" +
                         "• 벽 배치: 이동 키로 회전·이동, Space로 설치합니다. 미리보기는 길을 막지 않습니다.\n" +
