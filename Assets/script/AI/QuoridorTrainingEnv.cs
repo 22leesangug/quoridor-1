@@ -79,7 +79,9 @@ namespace QuoridorAI
                 if (Random.value < manager.searchBotRate)
                 {
                     botKind = BotKind.Search;
-                    searchDepth = Random.Range(1, manager.searchBotMaxDepth + 1);
+                    searchDepth = Random.value < manager.deepSearchRate
+                        ? manager.searchBotDeepDepth
+                        : Random.Range(1, manager.searchBotMaxDepth + 1);
                     searchBot.wallValue = manager.searchBotWallValue;
                     if (Random.value >= manager.fullStrengthSearchRate)
                     {
