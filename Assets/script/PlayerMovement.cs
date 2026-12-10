@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using QuoridorAI;
@@ -15,10 +15,6 @@ public class PlayerMovement : MonoBehaviour
     [Header("🧱 Wall Settings")]
     public int maxWalls = 10;
     public int remainingWalls;
-
-    // 벽 사이즈 설정 (Scale 2, 4, 22 기준)
-    private float wallLength = 22f;
-    private float wallThickness = 2f;
 
     public GameObject wallPrefab;      // 실제 벽 프리팹
     public GameObject ghostWall;       // 유령 벽 프리팹 (또는 씬 오브젝트)
@@ -102,6 +98,7 @@ public class PlayerMovement : MonoBehaviour
             if (ghostWall.scene.rootCount == 0)
             {
                 GameObject ghostInstance = Instantiate(ghostWall);
+                GroundWall(ghostInstance.transform);
                 ghostInstance.name = $"GhostWall_Player{playerNumber}";
                 ghostWall = ghostInstance;
             }
@@ -244,7 +241,7 @@ public class PlayerMovement : MonoBehaviour
             style.alignment = TextAnchor.LowerCenter;
             style.wordWrap = true;
             GUI.Label(new Rect(20, Screen.height / scale - 70, width - 40, 60),
-                "화살표 클릭 / WASD·방향키  |  Tab: 벽/말  |  Backspace: 배치 취소  |  Space: 설치  |  ESC: 메뉴", style);
+                "화살표 클릭 / WASD·방향키: 이동  |  Tab: 벽/말  |  R: 벽 회전  |  Backspace: 취소  |  Space: 설치  |  ESC: 메뉴", style);
         }
         GUI.matrix = oldMatrix;
     }
@@ -338,7 +335,7 @@ public class PlayerMovement : MonoBehaviour
     // =========================================================
     // 🧠 강화학습(ML-Agents) AI 연동
     // =========================================================
-    const float WallPlacementY = 8.5f; // 재고 벽과 같은 높이
+    const float WallPlacementY = 4.9f; // 재고 벽과 같은 높이
 
     IEnumerator AI_RLTurn(QuoridorRLBrain brain)
     {
@@ -538,12 +535,7 @@ public class PlayerMovement : MonoBehaviour
         ghostWall.SetActive(true);
         if (ghostRenderer != null) ghostRenderer.enabled = true;
 
-        // TryAIPlaceWall과 같은 방식으로 그리드에 맞춘 기준 위치를 구한다
-        Vector3 gridReferencePos = (stockWalls.Count > 0) ? stockWalls[0].transform.position : ghostWall.transform.position;
-        Vector3 dirToOpponent = opponent.transform.position - gridReferencePos;
-        int stepsX = Mathf.RoundToInt(dirToOpponent.x / moveDistance);
-        int stepsZ = Mathf.RoundToInt(dirToOpponent.z / moveDistance);
-        Vector3 basePos = gridReferencePos + new Vector3(stepsX * moveDistance, 0, stepsZ * moveDistance);
+        Vector3 basePos = SnapWallPosition(opponent.LogicalPosition);
 
         Quaternion[] rotations = { Quaternion.Euler(90, 0, 0), Quaternion.Euler(90, 90, 0) };
 
@@ -598,13 +590,13 @@ public class PlayerMovement : MonoBehaviour
     // 유령 벽이 현재 위치에 실제로 놓였다고 가정했을 때 나와 상대의 최단 거리를 구한다
     void MeasurePathsWithGhostWall(PlayerMovement opponent, out int myDist, out int oppDist)
     {
-        BoxCollider tempCol = ghostWall.AddComponent<BoxCollider>();
-        Physics.SyncTransforms();
-
-        myDist = GetBFSPathDistance(transform.position, playerNumber);
-        oppDist = GetBFSPathDistance(opponent.transform.position, opponent.playerNumber);
-
-        DestroyImmediate(tempCol);
+        var board = BuildBoardFromScene(opponent);
+        Vector3 position = ghostWall.transform.position;
+        Vector3 axis = ghostWall.transform.up;
+        board.AddWallUnchecked(Mathf.Abs(axis.x) > Mathf.Abs(axis.z),
+            QuoridorBoard.WorldToWallIndex(position.x), QuoridorBoard.WorldToWallIndex(position.z));
+        myDist = board.ShortestPath(playerNumber - 1);
+        oppDist = board.ShortestPath(opponent.playerNumber - 1);
     }
 
     // AI 벽 설치 시도 (수정됨: 그리드 스내핑 적용)
@@ -614,25 +606,8 @@ public class PlayerMovement : MonoBehaviour
         ghostWall.SetActive(true);
         if (ghostRenderer != null) ghostRenderer.enabled = true; // 강제 렌더링 활성화
 
-        // 1. 기준점 설정: 올바른 위치에 있는 '재고 벽(Stock Wall)'을 기준으로 삼습니다.
-        Vector3 gridReferencePos = Vector3.zero;
-        if (stockWalls.Count > 0)
-        {
-            gridReferencePos = stockWalls[0].transform.position;
-        }
-        else
-        {
-            // 재고가 없을 경우의 안전장치 (현재 위치 등)
-            gridReferencePos = ghostWall.transform.position;
-        }
-
-        // 2. 상대방 위치까지의 거리 계산 및 그리드 스내핑
-        Vector3 dirToOpponent = opponent.transform.position - gridReferencePos;
-
-        int stepsX = Mathf.RoundToInt(dirToOpponent.x / moveDistance);
-        int stepsZ = Mathf.RoundToInt(dirToOpponent.z / moveDistance);
-
-        Vector3 basePos = gridReferencePos + new Vector3(stepsX * moveDistance, 0, stepsZ * moveDistance);
+        // Rack spacing must never determine the board's wall grid.
+        Vector3 basePos = SnapWallPosition(opponent.LogicalPosition);
 
         // 랜덤하게 가로/세로 설정
         if (Random.value > 0.5f) ghostWall.transform.rotation = Quaternion.Euler(90, 0, 0);
@@ -656,7 +631,7 @@ public class PlayerMovement : MonoBehaviour
             }
 
             // 실패하면 회전 바꿔서 한 번 더 시도
-            ghostWall.transform.rotation *= Quaternion.Euler(0, 90, 0); // 90도 회전
+            RotateWallPreview();
             if (IsValidPosition() && !DoesWallBlockPath())
             {
                 PlaceWall();
@@ -744,6 +719,8 @@ public class PlayerMovement : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             Vector3 spawnPos = initialWallPositions[i];
+            // Leave enough clearance for the near row to remain visible at a lower camera angle.
+            if(Mathf.Abs(spawnPos.z)>54f) spawnPos.z=Mathf.Sign(spawnPos.z)*Mathf.Max(72f,Mathf.Abs(spawnPos.z));
             Vector3 spawnRotEuler = new Vector3(90, 0, 0);
 
             if (initialWallRotations != null && i < initialWallRotations.Length)
@@ -794,7 +771,9 @@ public class PlayerMovement : MonoBehaviour
             {
                 selectedStockWall = stockWalls.Count > 0 ? stockWalls[0] : null;
                 if (selectedStockWall == null) { isWallMode = false; ghostWall.SetActive(false); return; }
-                ghostWall.transform.SetPositionAndRotation(selectedStockWall.transform.position, selectedStockWall.transform.rotation);
+                Vector3 front = LogicalPosition + Vector3.forward * (playerNumber == 1 ? 6f : -6f);
+                ghostWall.transform.SetPositionAndRotation(SnapWallPosition(front), Quaternion.Euler(90, 90, 0));
+                GroundWall(ghostWall.transform);
                 int oppositeLayer = LayerMask.NameToLayer(playerNumber == 1 ? "PreviewP2" : "PreviewP1");
                 foreach (Transform part in selectedStockWall.GetComponentsInChildren<Transform>(true))
                 {
@@ -963,6 +942,7 @@ public class PlayerMovement : MonoBehaviour
         Vector3 inputDir = GetInputDirection();
 
         MoveWallPreview(inputDir);
+        if (GameInput.GetKeyDown(KeyCode.R, playerNumber)) RotateWallPreview();
         if (GameInput.GetKeyDown(KeyCode.Space, playerNumber))
         {
             if (IsValidPosition()) PlaceWall();
@@ -971,32 +951,24 @@ public class PlayerMovement : MonoBehaviour
 
     void MoveWallPreview(Vector3 inputDir)
     {
-        if (inputDir != Vector3.zero)
-        {
-            float currentY = ghostWall.transform.eulerAngles.y;
-            bool isRotated90 = Mathf.Abs(Mathf.DeltaAngle(currentY, 90)) < 5f;
+        if (ghostWall == null || inputDir == Vector3.zero) return;
+        ghostWall.transform.position = SnapWallPosition(ghostWall.transform.position + inputDir * 12f);
+        UpdateGhostWallColor();
+    }
 
-            bool shouldMove = false;
+    static Vector3 SnapWallPosition(Vector3 position)
+    {
+        int x = Mathf.Clamp(QuoridorBoard.WorldToWallIndex(position.x), 0, QuoridorBoard.WallGrid - 1);
+        int z = Mathf.Clamp(QuoridorBoard.WorldToWallIndex(position.z), 0, QuoridorBoard.WallGrid - 1);
+        return new Vector3(QuoridorBoard.WallIndexToWorld(x), WallPlacementY, QuoridorBoard.WallIndexToWorld(z));
+    }
 
-            if (inputDir.z != 0)
-            {
-                if (isRotated90) ghostWall.transform.rotation = Quaternion.Euler(90, 0, 0);
-                else shouldMove = true;
-            }
-            else if (inputDir.x != 0)
-            {
-                if (!isRotated90) ghostWall.transform.rotation = Quaternion.Euler(90, 90, 0);
-                else shouldMove = true;
-            }
-
-            if (shouldMove)
-            {
-                ghostWall.transform.position += inputDir * moveDistance;
-            }
-
-            UpdateGhostWallColor();
-        }
-
+    void RotateWallPreview()
+    {
+        bool horizontal = Mathf.Abs(ghostWall.transform.up.x) > Mathf.Abs(ghostWall.transform.up.z);
+        ghostWall.transform.rotation = horizontal ? Quaternion.Euler(90, 0, 0) : Quaternion.Euler(90, 90, 0);
+        ghostWall.transform.position = SnapWallPosition(ghostWall.transform.position);
+        UpdateGhostWallColor();
     }
 
     void UpdateGhostWallColor()
@@ -1011,6 +983,31 @@ public class PlayerMovement : MonoBehaviour
     // Use actual transformed mesh bounds so previews, rotations and stock share the same floor.
     public static void GroundWall(Transform wall)
     {
+        // Target 60% of the original 18-unit wall, but always taller than either pawn.
+        float targetHeight=10.8f;
+        var manager=GameManager.Instance;
+        if(manager!=null)
+            foreach(var pawn in new[]{manager.player1,manager.player2})
+            {
+                if(pawn==null)continue;
+                var renderers=pawn.GetComponentsInChildren<Renderer>();
+                if(renderers.Length==0)continue;
+                Bounds pawnBounds=renderers[0].bounds;
+                foreach(var renderer in renderers)pawnBounds.Encapsulate(renderer.bounds);
+                targetHeight=Mathf.Max(targetHeight,pawnBounds.size.y+1f);
+            }
+        Bounds wallBounds=new Bounds();bool hasBounds=false;
+        foreach(var renderer in wall.GetComponentsInChildren<Renderer>(true))
+        {if(!hasBounds){wallBounds=renderer.bounds;hasBounds=true;}else wallBounds.Encapsulate(renderer.bounds);}
+        if(hasBounds && wallBounds.size.y>.001f)
+        {
+            Vector3 scale=wall.localScale;
+            Vector3 up=wall.InverseTransformDirection(Vector3.up);
+            int axis=Mathf.Abs(up.x)>Mathf.Abs(up.y)?0:1;
+            if(Mathf.Abs(up.z)>Mathf.Abs(up[axis]))axis=2;
+            scale[axis]*=targetHeight/wallBounds.size.y;
+            wall.localScale=scale;
+        }
         float bottom=float.PositiveInfinity;
         foreach(var filter in wall.GetComponentsInChildren<MeshFilter>(true))
         {
@@ -1036,19 +1033,9 @@ public class PlayerMovement : MonoBehaviour
         if (opponent == null) return false;
         Vector3 longAxis = ghostWall.transform.up;
         bool horizontal = Mathf.Abs(longAxis.x) > Mathf.Abs(longAxis.z);
-        if (!BuildBoardFromScene(opponent).IsWallSpotFree(horizontal, wx, wy)) return false;
-
-        Vector3 checkSize = new Vector3(wallThickness * 0.7f, 3f, wallLength * 0.85f);
-        Collider[] hitColliders = Physics.OverlapBox(ghostWall.transform.position, checkSize / 2, ghostWall.transform.rotation, obstacleLayer);
-
-        foreach (Collider col in hitColliders)
-        {
-            if (col.gameObject == ghostWall) continue;
-            if (col.transform.root.gameObject == ghostWall) continue;
-            if (stockWalls.Contains(col.gameObject)) continue;
-            return false;
-        }
-        return true;
+        // The board owns overlap/crossing rules; a rotated physics box can reject
+        // valid touching endpoints or test the wrong axis of this prefab.
+        return BuildBoardFromScene(opponent).IsWallSpotFree(horizontal, wx, wy);
     }
 
     bool DoesWallBlockPath()

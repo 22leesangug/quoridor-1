@@ -65,6 +65,7 @@ public class QuoridorRuntimeQA : MonoBehaviour
         GameSettings.FirstPlayer = 1;
         GameSettings.PlayTimeMinutes = 5;
         GameManager.SelectMode = GameManager.GameMode.PVP;
+        yield return CheckWallPlacement();
         yield return CheckRequestedFeatures();
         yield return SceneManager.LoadSceneAsync("SampleScene");
         yield return new WaitForSeconds(.3f);
@@ -277,6 +278,122 @@ public class QuoridorRuntimeQA : MonoBehaviour
         yield return Capture("rules.png");
     }
 
+    IEnumerator CheckWallPlacement()
+    {
+        yield return SceneManager.LoadSceneAsync("SampleScene");
+        yield return new WaitForSeconds(.3f);
+        var gm = GameManager.Instance;
+        var p1 = gm.player1.GetComponent<PlayerMovement>();
+        var p2 = gm.player2.GetComponent<PlayerMovement>();
+        Call(p1, "ToggleMode");
+        Record("Wall draft begins inside board beside pawn", (bool)Call(p1, "IsValidPosition") &&
+            Mathf.Abs(p1.ghostWall.transform.position.z - p1.LogicalPosition.z) <= 6.01f);
+        var input = GameInput.UseReplay();
+        Vector3 keyStart = p1.ghostWall.transform.position;
+        Quaternion keyRotation = p1.ghostWall.transform.rotation;
+        input.Feed(KeyCode.D, 1);
+        yield return null; yield return null;
+        Record("Directional key moves wall one cell without rotating", input.Consumed &&
+            Vector3.Distance(p1.ghostWall.transform.position, keyStart + Vector3.right*12)<.01f &&
+            Quaternion.Angle(keyRotation,p1.ghostWall.transform.rotation)<.01f);
+        Vector3 rotateStart = p1.ghostWall.transform.position;
+        input.Feed(KeyCode.R, 1);
+        yield return null; yield return null;
+        Record("R input rotates wall in place", input.Consumed &&
+            Vector3.Distance(rotateStart,p1.ghostWall.transform.position)<.01f &&
+            Quaternion.Angle(keyRotation,p1.ghostWall.transform.rotation)>89f);
+        GameInput.UseKeyboard();
+        bool allPositions = true, allBounds = true;
+        for (int orientation = 0; orientation < 2; orientation++)
+        for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 8; x++)
+        {
+            p1.ghostWall.transform.SetPositionAndRotation(new Vector3(QuoridorBoard.WallIndexToWorld(x), 5, QuoridorBoard.WallIndexToWorld(y)),
+                Quaternion.Euler(90, orientation * 90, 0));
+            allPositions &= (bool)Call(p1, "IsValidPosition");
+            Bounds bounds = p1.ghostWall.GetComponentInChildren<Renderer>().bounds;
+            allBounds &= bounds.min.x >= -53.02f && bounds.max.x <= 53.02f && bounds.min.z >= -53.02f && bounds.max.z <= 53.02f;
+            Vector3 before = p1.ghostWall.transform.position;
+            Call(p1, "RotateWallPreview"); Call(p1, "RotateWallPreview");
+            allPositions &= Vector3.Distance(before, p1.ghostWall.transform.position) < .01f;
+        }
+        Record("All 128 empty-board wall slots valid and double rotation stable", allPositions);
+        Record("Both orientations stay within tile footprint at every edge", allBounds);
+        foreach (Vector3 direction in new[] { Vector3.left, Vector3.forward, Vector3.right, Vector3.back })
+        {
+            for (int i = 0; i < 20; i++) Call(p1, "MoveWallPreview", direction);
+            Vector3 edge = p1.ghostWall.transform.position;
+            Call(p1, "MoveWallPreview", direction);
+            Record("Repeated movement clamps at board edge " + direction, edge == p1.ghostWall.transform.position &&
+                Mathf.Abs(edge.x) <= 42.01f && Mathf.Abs(edge.z) <= 42.01f);
+        }
+        Call(p1, "ClearWallDraft");
+        // Sixteen real, alternating placements, with one open passage on each wall row.
+        bool placed = true, matching = true;
+        foreach (int row in new[] { 0, 1, 6, 7 })
+        for (int x = 0; x < 8; x += 2)
+        {
+            var player = gm.currentTurn == GameManager.TurnState.Player1 ? p1 : p2;
+            Call(player, "ToggleMode");
+            player.ghostWall.transform.SetPositionAndRotation(new Vector3(QuoridorBoard.WallIndexToWorld(x), 5, QuoridorBoard.WallIndexToWorld(row)), Quaternion.Euler(90,90,0));
+            PlayerMovement.GroundWall(player.ghostWall.transform);
+            Bounds preview = player.ghostWall.GetComponentInChildren<Renderer>().bounds;
+            int stock = player.remainingWalls;
+            Call(player, "PlaceWall");
+            placed &= player.remainingWalls == stock - 1;
+            var walls = QuoridorWallRegistry.GetWalls();
+            Bounds actual = walls[walls.Count-1].GetComponentInChildren<Renderer>().bounds;
+            matching &= Vector3.Distance(preview.center, actual.center)<.01f && Vector3.Distance(preview.size, actual.size)<.01f;
+            yield return null;
+        }
+        Record("Sixteen adjacent front/back walls can be installed", placed && p1.remainingWalls == 2 && p2.remainingWalls == 2);
+        Record("Every installed wall matches preview bounds exactly", matching);
+        var board = p1.BuildBoardSnapshot();
+        bool routes = true;
+        foreach (int row in new[] { 0, 1, 6, 7 })
+        {
+            for (int x = 0; x < 8; x++) routes &= !board.CanStep(x, row, 0);
+            routes &= board.CanStep(8, row, 0);
+        }
+        Record("Front/back wall rows block eight crossings and leave the ninth open", routes);
+        Record("Blocked advance is rejected", !p1.TryMoveToCell(4,1));
+        yield return Capture("walls-front-pvp.png");
+        gm.cameraP1.rect = new Rect(0,0,1,1); gm.cameraP2.gameObject.SetActive(false);
+        typeof(GameManager).GetField("viewportWidth",Flags).SetValue(gm,-1);
+        yield return null;
+        yield return Capture("walls-front-full.png");
+        gm.cameraP1.gameObject.SetActive(false); gm.cameraP2.gameObject.SetActive(true); gm.cameraP2.rect = new Rect(0,0,1,1);
+        typeof(GameManager).GetField("viewportWidth",Flags).SetValue(gm,-1);
+        yield return null;
+        yield return Capture("walls-front-p2-full.png");
+
+        yield return SceneManager.LoadSceneAsync("SampleScene");
+        yield return new WaitForSeconds(.3f);
+        gm = GameManager.Instance;
+        p1 = gm.player1.GetComponent<PlayerMovement>(); p2 = gm.player2.GetComponent<PlayerMovement>();
+        bool sideWalls = true;
+        foreach (int column in new[] { 0, 7 })
+        for (int row = 0; row < 8; row += 2)
+        {
+            var player = gm.currentTurn == GameManager.TurnState.Player1 ? p1 : p2;
+            sideWalls &= player.ApplyNetworkAction(QuoridorBoard.EncodeWall(false,column,row));
+            yield return null;
+        }
+        board = p1.BuildBoardSnapshot();
+        bool sideRoutes = true;
+        foreach (int column in new[] { 0, 7 })
+        {
+            for (int row = 0; row < 8; row++) sideRoutes &= !board.CanStep(column,row,2);
+            sideRoutes &= board.CanStep(column,8,2);
+        }
+        Record("Eight end-to-end vertical walls block correct crossings with a gap", sideWalls && sideRoutes);
+        Call(p1,"ToggleMode");
+        p1.ghostWall.transform.SetPositionAndRotation(new Vector3(QuoridorBoard.WallIndexToWorld(1),5,QuoridorBoard.WallIndexToWorld(0)),Quaternion.Euler(90,90,0));
+        Record("Perpendicular wall touching an endpoint is legal", (bool)Call(p1,"IsValidPosition") && !(bool)Call(p1,"DoesWallBlockPath"));
+        Call(p1,"PlaceWall");
+        yield return Capture("walls-vertical-junction.png");
+    }
+
     IEnumerator CheckRequestedFeatures()
     {
         yield return SceneManager.LoadSceneAsync("SampleScene");
@@ -332,15 +449,16 @@ public class QuoridorRuntimeQA : MonoBehaviour
             stocksGrounded &= Mathf.Abs(stock.GetComponentInChildren<Renderer>().bounds.min.y + .5f)<.02f;
         Record("All stock walls stand on the board surface",stocksGrounded);
         Record("Preview bottom sits on board surface",Mathf.Abs(p1.ghostWall.GetComponentInChildren<Renderer>().bounds.min.y + .5f)<.02f);
-        Record("New preview starts on remaining stock", System.Array.Exists(p1.initialWallPositions, p => Vector3.Distance(p, stockOrigin) < .01f));
-        Record("New preview starts at leftmost stock", Vector3.Distance(stockOrigin,p1.initialWallPositions[0]) < .01f);
+        Record("New preview starts on board grid", (bool)Call(p1, "IsValidPosition"));
+        Record("New preview starts next to pawn", Mathf.Abs(stockOrigin.x-p1.LogicalPosition.x)<=6.01f && Mathf.Abs(stockOrigin.z-p1.LogicalPosition.z)<=6.01f);
         Call(p1, "MoveWallPreview", Vector3.forward);
-        Record("Stock preview moves straight forward from its rack", Vector3.Distance(p1.ghostWall.transform.position, stockOrigin + Vector3.forward * p1.moveDistance) < .01f);
+        Record("Preview moves straight forward without rotating", Vector3.Distance(p1.ghostWall.transform.position, stockOrigin + Vector3.forward * p1.moveDistance) < .01f);
 
         Record("Owner sees preview and opponent cannot", (gm.cameraP1.cullingMask & (1 << p1.ghostWall.layer)) != 0 && (gm.cameraP2.cullingMask & (1 << p1.ghostWall.layer)) == 0);
         Record("P2 preview is also private", (gm.cameraP2.cullingMask & (1 << p2.ghostWall.layer)) != 0 && (gm.cameraP1.cullingMask & (1 << p2.ghostWall.layer)) == 0);
         p1.ghostWall.transform.position = new Vector3(6, 8.5f, -30);
         p1.ghostWall.transform.rotation = Quaternion.Euler(90, 90, 0);
+        PlayerMovement.GroundWall(p1.ghostWall.transform);
         Vector3 draftPosition = p1.ghostWall.transform.position;
         Quaternion draftRotation = p1.ghostWall.transform.rotation;
         yield return null;
@@ -362,7 +480,7 @@ public class QuoridorRuntimeQA : MonoBehaviour
         p2.TryMoveToCell(4, 6);
         yield return new WaitForSeconds(.5f);
         Call(p1, "ToggleMode");
-        Record("Pawn move clears previous draft and next Tab starts from stock", p1.ghostWall.transform.position != draftPosition && System.Array.Exists(p1.initialWallPositions, p => Vector3.Distance(p, p1.ghostWall.transform.position) < .01f));
+        Record("Pawn move clears draft and next Tab starts near pawn", p1.ghostWall.transform.position != draftPosition && Mathf.Abs(p1.ghostWall.transform.position.z-p1.LogicalPosition.z)<=6.01f);
         p1.ghostWall.transform.SetPositionAndRotation(draftPosition,draftRotation);
         Call(p1, "PlaceWall");
         Record("Restored draft places exactly one wall", p1.remainingWalls == 9 && !p1.ghostWall.activeSelf && gm.currentTurn == GameManager.TurnState.Player2);
@@ -415,9 +533,9 @@ public class QuoridorRuntimeQA : MonoBehaviour
         gm.currentTurn = GameManager.TurnState.Player2;
         Call(p2,"ToggleMode");
         Vector3 p2Stock = p2.ghostWall.transform.position;
-        Record("P2 starts at its own leftmost stock", Vector3.Distance(p2Stock,p2.initialWallPositions[0])<.01f);
+        Record("P2 preview begins on board next to its pawn", Mathf.Abs(p2Stock.x-p2.LogicalPosition.x)<=6.01f && Mathf.Abs(p2Stock.z-p2.LogicalPosition.z)<=6.01f);
         Call(p2,"MoveWallPreview",Vector3.back);
-        Record("P2 stock preview moves toward board in mirrored direction", Vector3.Distance(p2.ghostWall.transform.position, p2Stock + Vector3.back * p2.moveDistance) < .01f);
+        Record("P2 preview moves in mirrored viewing direction", Vector3.Distance(p2.ghostWall.transform.position, p2Stock + Vector3.back * p2.moveDistance) < .01f);
         GameManager.SelectMode = GameManager.GameMode.PVE;
         SceneManager.LoadScene("SampleScene");
         yield return null;
@@ -474,7 +592,7 @@ public class QuoridorRuntimeQA : MonoBehaviour
             Vector3 along = camera.WorldToScreenPoint(Vector3.forward * 12) - origin;
             Record("Oblique view without sideways tilt or perspective distortion " + camera.name + " " + label,
                 camera.orthographic && Mathf.Abs(across.y) < .01f && Mathf.Abs(along.x) < .01f
-                && Mathf.Abs(((Vector2)along).magnitude / ((Vector2)across).magnitude - Mathf.Sin(55f * Mathf.Deg2Rad)) < .001f);
+                && Mathf.Abs(((Vector2)along).magnitude / ((Vector2)across).magnitude - Mathf.Sin(48f * Mathf.Deg2Rad)) < .001f);
             float fillY = high.y - low.y;
             float fillX = high.x - low.x;
             Record("Board fills available space " + camera.name + " " + label,
