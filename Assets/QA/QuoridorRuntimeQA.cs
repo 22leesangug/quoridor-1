@@ -260,7 +260,7 @@ public class QuoridorRuntimeQA : MonoBehaviour
         yield return null;
         yield return new WaitForSeconds(.3f);
         main = FindObjectOfType<MainMenuManager>();
-        main.GetComponent<BlockMenuDesignGallery>().InvokeMenuAction(2);
+        main.OnClickRecord();
         yield return null;
         yield return new WaitForSeconds(.3f);
         var records = FindObjectOfType<RecordUIManager>();

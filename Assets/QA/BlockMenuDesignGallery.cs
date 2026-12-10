@@ -15,14 +15,14 @@ public class BlockMenuDesignGallery : MonoBehaviour
     public void InitializeLive(MainMenuManager manager) { liveManager = manager; }
     public void InvokeMenuAction(int index)
     {
-        if (!IsLive || liveManager.settingPanel.activeSelf) return;
+        if (!IsLive || liveManager.settingPanel.activeSelf || MenuPagesUI.AnyOverlayOpen) return;
         switch(index)
         {
             case 0: liveManager.OnClickPVE(); break;
             case 1: liveManager.OnClickPVP(); break;
             case 2: OnlineLobbyUI.OpenFromMenu(); break;
-            case 3: liveManager.OnClickRecord(); break;
-            case 4: liveManager.OnClickRule(); break;
+            case 3: MenuPagesUI.Open(MenuPagesUI.Page.Record); break; // 메뉴 위에 뜨는 창 (설정 창과 같은 틀)
+            case 4: MenuPagesUI.Open(MenuPagesUI.Page.Rule); break;
             case 5: liveManager.OnClickQuit(); break;
         }
     }
@@ -187,7 +187,7 @@ public class BlockMenuDesignGallery : MonoBehaviour
     }
     void OnGUI()
     {
-        if(stage==null || (IsLive && (liveManager.settingPanel.activeSelf || OnlineLobbyUI.IsOpen)))return;
+        if(stage==null || (IsLive && (liveManager.settingPanel.activeSelf || MenuPagesUI.AnyOverlayOpen)))return;
         var previousMatrix=GUI.matrix;
         float scale=Mathf.Min(Screen.width/1920f,Screen.height/1080f);
         GUI.matrix=Matrix4x4.TRS(new Vector3((Screen.width-1920*scale)/2,(Screen.height-1080*scale)/2,0),Quaternion.identity,new Vector3(scale,scale,1));

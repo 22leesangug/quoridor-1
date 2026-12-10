@@ -81,8 +81,7 @@ public class ReplayUI : MonoBehaviour
     void ExitToRecords()
     {
         ReplaySession.End();
-        Time.timeScale = 1f;
-        SceneManager.LoadScene(recordSceneName);
+        MenuPagesUI.GoToRecords(); // 메인 메뉴의 플레이 기록 창으로
     }
 
     // ---------------------------------------------------------

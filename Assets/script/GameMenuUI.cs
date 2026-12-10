@@ -11,11 +11,10 @@ public class GameMenuUI : MonoBehaviour
 
     private Panel panel = Panel.None;
 
-    private Texture2D dimTex;
-    private Texture2D panelTex;
     private GUIStyle titleStyle;
     private GUIStyle textStyle;
     private GUIStyle buttonStyle;
+    private GUIStyle primaryStyle;
     private string playMinutes;
     private int firstPlayer;
     private int difficulty;
@@ -103,8 +102,7 @@ public class GameMenuUI : MonoBehaviour
             return;
         }
 
-        bool coach = gm.CanOpenCoachReview;
-        Rect r = BeginPanel(vw, 600f, coach ? 555f : 470f);
+        Rect r = BeginPanel(vw, 600f, 555f);
 
         // PVP: "Player N 승리!" + 사유 / PVE: "승리!" 또는 "패배..." + 승자와 사유
         string title = gm.winnerName + " 승리!";
@@ -120,12 +118,9 @@ public class GameMenuUI : MonoBehaviour
 
         float bx = r.x + 100f, bw = r.width - 200f;
         float by = r.y + 180f;
-        if (coach)
-        {
-            // 내 수를 하나씩 평가해 주는 복기 화면
-            if (GUI.Button(new Rect(bx, by, bw, 65f), "AI 코치 복기", buttonStyle)) gm.OpenCoachReview();
-            by += 85f;
-        }
+        // 플레이 기록 창으로: 방금 끝난 게임을 다시 보거나, AI 코칭을 켜서 평가를 받을 수 있다
+        if (GUI.Button(new Rect(bx, by, bw, 65f), "게임 기록 보기", primaryStyle)) gm.GoToRecords();
+        by += 85f;
         if (GUI.Button(new Rect(bx, by, bw, 65f), "다시 하기", buttonStyle)) gm.RestartGame();
         if (GUI.Button(new Rect(bx, by + 85f, bw, 65f), "메인 화면으로", buttonStyle)) gm.GoToMainMenu();
         if (GUI.Button(new Rect(bx, by + 170f, bw, 65f), "게임 종료", buttonStyle)) gm.QuitGame();
@@ -134,9 +129,8 @@ public class GameMenuUI : MonoBehaviour
     // 온라인: 내 자리 기준으로 승패를 보여주고, 다음 판은 방(대기실)에서 방장이 시작한다
     void DrawOnlineResult(GameManager gm, float vw)
     {
-        bool coach = gm.CanOpenCoachReview;
         bool inRoom = OnlineClient.Exists && OnlineClient.Instance.InRoom;
-        int buttons = 2 + (coach ? 1 : 0) + (inRoom ? 1 : 0);
+        int buttons = 3 + (inRoom ? 1 : 0);
         Rect r = BeginPanel(vw, 600f, 215f + buttons * 85f);
 
         int winner = (gm.winnerName == "Player 1") ? 1 : 2;
@@ -149,11 +143,8 @@ public class GameMenuUI : MonoBehaviour
 
         float bx = r.x + 100f, bw = r.width - 200f;
         float by = r.y + 180f;
-        if (coach)
-        {
-            if (GUI.Button(new Rect(bx, by, bw, 65f), "AI 코치 복기", buttonStyle)) gm.OpenCoachReview();
-            by += 85f;
-        }
+        if (GUI.Button(new Rect(bx, by, bw, 65f), "게임 기록 보기", primaryStyle)) gm.GoToRecords();
+        by += 85f;
         if (inRoom)
         {
             if (GUI.Button(new Rect(bx, by, bw, 65f), "대기실로 (재대결)", buttonStyle)) gm.GoToOnlineRoom();
@@ -286,49 +277,31 @@ public class GameMenuUI : MonoBehaviour
     // 화면을 어둡게 덮고 가운데에 패널 배경을 그린 뒤 그 영역을 돌려준다.
     Rect BeginPanel(float vw, float w, float h)
     {
-        GUI.DrawTexture(new Rect(0f, 0f, vw, RefHeight), dimTex);
+        QuoridorGUI.Dim(vw);
         Rect r = new Rect((vw - w) / 2f, (RefHeight - h) / 2f, w, h);
-        GUI.DrawTexture(r, panelTex);
+        QuoridorGUI.Window(r); // 설정 창과 같은 틀
         return r;
     }
 
     void EnsureStyles()
     {
-        if (dimTex == null) dimTex = MakeTex(new Color(0f, 0f, 0f, 0.6f));
-        if (panelTex == null) panelTex = MakeTex(new Color(0.13f, 0.14f, 0.18f, 0.97f));
-        if (titleStyle != null) return;
+        QuoridorGUI.Ensure();
+        if (titleStyle != null && titleStyle.font != null) return;
 
         titleStyle = new GUIStyle(GUI.skin.label);
         titleStyle.font = QuoridorUIFont.Get();
         titleStyle.fontSize = 48;
         titleStyle.fontStyle = FontStyle.Bold;
         titleStyle.alignment = TextAnchor.MiddleCenter;
-        titleStyle.normal.textColor = Color.white;
+        titleStyle.normal.textColor = QuoridorGUI.TextColor;
 
         textStyle = new GUIStyle(GUI.skin.label);
         textStyle.font = QuoridorUIFont.Get();
         textStyle.fontSize = 26;
         textStyle.alignment = TextAnchor.MiddleCenter;
-        textStyle.normal.textColor = new Color(0.85f, 0.85f, 0.85f);
+        textStyle.normal.textColor = QuoridorGUI.MutedColor;
 
-        buttonStyle = new GUIStyle(GUI.skin.button);
-        buttonStyle.font = QuoridorUIFont.Get();
-        buttonStyle.fontSize = 26;
-        buttonStyle.fontStyle = FontStyle.Bold;
-    }
-
-    static Texture2D MakeTex(Color c)
-    {
-        Texture2D t = new Texture2D(1, 1);
-        t.SetPixel(0, 0, c);
-        t.Apply();
-        t.hideFlags = HideFlags.HideAndDontSave;
-        return t;
-    }
-
-    void OnDestroy()
-    {
-        if (dimTex != null) Destroy(dimTex);
-        if (panelTex != null) Destroy(panelTex);
+        buttonStyle = new GUIStyle(QuoridorGUI.Button) { fontSize = 26 };
+        primaryStyle = new GUIStyle(QuoridorGUI.PrimaryButton) { fontSize = 26 };
     }
 }
