@@ -20,9 +20,10 @@ public class BlockMenuDesignGallery : MonoBehaviour
         {
             case 0: liveManager.OnClickPVE(); break;
             case 1: liveManager.OnClickPVP(); break;
-            case 2: liveManager.OnClickRecord(); break;
-            case 3: liveManager.OnClickRule(); break;
-            case 4: liveManager.OnClickQuit(); break;
+            case 2: OnlineLobbyUI.OpenFromMenu(); break;
+            case 3: liveManager.OnClickRecord(); break;
+            case 4: liveManager.OnClickRule(); break;
+            case 5: liveManager.OnClickQuit(); break;
         }
     }
     void Update()
@@ -186,7 +187,7 @@ public class BlockMenuDesignGallery : MonoBehaviour
     }
     void OnGUI()
     {
-        if(stage==null || (IsLive && liveManager.settingPanel.activeSelf))return;
+        if(stage==null || (IsLive && (liveManager.settingPanel.activeSelf || OnlineLobbyUI.IsOpen)))return;
         var previousMatrix=GUI.matrix;
         float scale=Mathf.Min(Screen.width/1920f,Screen.height/1080f);
         GUI.matrix=Matrix4x4.TRS(new Vector3((Screen.width-1920*scale)/2,(Screen.height-1080*scale)/2,0),Quaternion.identity,new Vector3(scale,scale,1));
@@ -216,10 +217,13 @@ public class BlockMenuDesignGallery : MonoBehaviour
             }
             else
             {
-                string[] labels={"AI와 플레이","친구와 플레이","플레이 기록","게임 방법","종료"};
+                // 실제 메뉴에는 온라인 플레이가 하나 더 들어간다 (시안 캡처는 원래 5개 그대로)
+                string[] labels=IsLive?new[]{"AI와 플레이","친구와 플레이","온라인 플레이","플레이 기록","게임 방법","종료"}
+                    :new[]{"AI와 플레이","친구와 플레이","플레이 기록","게임 방법","종료"};
+                float step=IsLive?102:114, height=IsLive?82:86;
                 for(int i=0;i<labels.Length;i++)
                 {
-                    var rect=new Rect(590,350+i*114,740,86);
+                    var rect=new Rect(590,350+i*step,740,height);
                     Button(labels[i],rect,i==0);
                     if(IsLive && GUI.Button(rect,GUIContent.none,GUIStyle.none)) InvokeMenuAction(i);
                 }
