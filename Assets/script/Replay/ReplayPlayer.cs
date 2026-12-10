@@ -208,11 +208,17 @@ public class ReplayPlayer : MonoBehaviour
     {
         PlayerMovement actor = (turn.player == 1) ? p1 : p2;
 
-        if (turn.isAI)
+        // 사람이 둔 수도, 그 턴이 끝났을 때의 보드 기록에서 결과(어느 칸으로 갔나 / 어디에 벽을 놓았나)를 알 수 있으면
+        // 결과를 그대로 둔다. 키를 다시 눌러 재현하면 조작 방식이 바뀐 뒤(벽 출발 위치, 회전 키 등)에는
+        // 예전 기록이 다른 수가 되어 버린다. 결과를 알 수 없는 턴(미완료 등)만 키로 재현한다.
+        ReplayAIAction result = turn.isAI ? turn.ai : ResultOf(turn);
+
+        if (result != null)
         {
             yield return WaitForBoard();
             SetClocks(turn.p1TimeEnd, turn.p2TimeEnd);
-            if (actor == null || !actor.ReplayApplyAI(turn.ai)) ReportMismatch(turn.turn);
+            if (actor == null || !actor.ReplayApplyAI(result)) ReportMismatch(turn.turn);
+            if (!turn.isAI) yield return Pace(KeyGap);
         }
         else
         {
@@ -256,6 +262,40 @@ public class ReplayPlayer : MonoBehaviour
         // 턴 경계에서는 항상 말이 멈춰 있도록 한다 (여기서 일시정지/이어하기가 가능)
         yield return WaitSettled();
         yield return Pace(TurnGap);
+    }
+
+    // 사람 턴의 결과를 앞 턴과 이 턴의 보드 기록을 비교해 구한다. 알 수 없으면 null.
+    ReplayAIAction ResultOf(ReplayTurn turn)
+    {
+        int index = data.turns.IndexOf(turn);
+        if (index < 0 || turn.board == null) return null;
+        BoardSnapshot before = index == 0 ? data.initialBoard : data.turns[index - 1].board;
+        BoardSnapshot after = turn.board;
+        if (before == null) return null;
+
+        if (turn.type == ReplayTurn.WallPlace)
+        {
+            if (after.walls.Count != before.walls.Count + 1) return null;
+            WallInfo wall = after.walls[after.walls.Count - 1];
+            // 방향은 벽을 실제로 둘 때(PlayerMovement.ExecuteBoardAction)와 같은 기준. 높이는 놓을 때 바닥에 맞춰진다.
+            Quaternion rotation = wall.horizontal ? Quaternion.Euler(90, 90, 0) : Quaternion.Euler(90, 0, 0);
+            return new ReplayAIAction
+            {
+                kind = ReplayAIAction.Wall,
+                wallX = wall.x, wallY = 4.9f, wallZ = wall.z,
+                rotX = rotation.x, rotY = rotation.y, rotZ = rotation.z, rotW = rotation.w,
+                horizontal = wall.horizontal
+            };
+        }
+
+        if (turn.type == ReplayTurn.PawnMove)
+        {
+            int x = turn.player == 1 ? after.p1x : after.p2x, y = turn.player == 1 ? after.p1y : after.p2y;
+            int oldX = turn.player == 1 ? before.p1x : before.p2x, oldY = turn.player == 1 ? before.p1y : before.p2y;
+            if (x == oldX && y == oldY) return null;
+            return new ReplayAIAction { kind = ReplayAIAction.Pawn, cellX = x, cellY = y };
+        }
+        return null;
     }
 
     // 두 말이 도착할 때까지 기다린 뒤, 한 프레임과 물리 업데이트 한 번을 더 보낸다.
