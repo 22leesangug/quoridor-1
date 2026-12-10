@@ -250,12 +250,15 @@ public class GameManager : MonoBehaviour
         return bounds;
     }
 
+    // 내려다보는 각도. 낮으면 벽과 말이 뒤 칸을 가려 판을 읽기 어렵고, 90 이면 높이가 안 보인다.
+    public const float CameraPitch = 58f;
+
     static void FitCamera(Camera camera, float heading, Bounds bounds)
     {
         if (camera == null) return;
         // Oblique orthographic view shows piece height without trapezoidal distortion.
         camera.orthographic = true;
-        camera.transform.rotation = Quaternion.Euler(48f, heading, 0f);
+        camera.transform.rotation = Quaternion.Euler(CameraPitch, heading, 0f);
         Quaternion inverse = Quaternion.Inverse(camera.transform.rotation);
         Vector3 projectedExtents = Vector3.zero;
         for (int x = -1; x <= 1; x += 2)
