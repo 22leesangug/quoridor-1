@@ -237,6 +237,7 @@ public class QuoridorMoveAdvisor : MonoBehaviour, IQuoridorAgentHost
             wallMarker.transform.position = new Vector3(QuoridorBoard.WallIndexToWorld(wx), WallY, QuoridorBoard.WallIndexToWorld(wy));
             wallMarker.transform.rotation = horizontal ? Quaternion.Euler(90, 90, 0) : Quaternion.Euler(90, 0, 0);
             wallMarker.SetActive(true);
+            PlayerMovement.GroundWall(wallMarker.transform); // 놓인 벽과 같은 높이·바닥으로 맞춘다
             actionText = (horizontal ? "가로" : "세로") + " 벽 설치";
             message = "AI 추천: " + actionText + " (노란 벽)";
         }

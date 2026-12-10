@@ -49,6 +49,7 @@ public class QuoridorBoardMarker
             wall.transform.position = new Vector3(QuoridorBoard.WallIndexToWorld(wx), WallY, QuoridorBoard.WallIndexToWorld(wy));
             wall.transform.rotation = horizontal ? Quaternion.Euler(90, 90, 0) : Quaternion.Euler(90, 0, 0);
             wall.SetActive(true);
+            PlayerMovement.GroundWall(wall.transform); // 놓인 벽과 같은 높이·바닥으로 맞춘다
         }
 
         Visible = true;
