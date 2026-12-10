@@ -449,10 +449,16 @@ public class QuoridorRuntimeQA : MonoBehaviour
             stocksGrounded &= Mathf.Abs(stock.GetComponentInChildren<Renderer>().bounds.min.y + .5f)<.02f;
         Record("All stock walls stand on the board surface",stocksGrounded);
         Record("Preview bottom sits on board surface",Mathf.Abs(p1.ghostWall.GetComponentInChildren<Renderer>().bounds.min.y + .5f)<.02f);
-        Record("New preview starts on board grid", (bool)Call(p1, "IsValidPosition"));
-        Record("New preview starts next to pawn", Mathf.Abs(stockOrigin.x-p1.LogicalPosition.x)<=6.01f && Mathf.Abs(stockOrigin.z-p1.LogicalPosition.z)<=6.01f);
+        // The preview is picked up from the leftmost stock wall and enters the board grid on its first move.
+        float leftmostX=float.PositiveInfinity, rackZ=0;
+        foreach(var stock in (System.Collections.Generic.List<GameObject>)typeof(PlayerMovement).GetField("stockWalls",Flags).GetValue(p1))
+            if(stock.transform.position.x<leftmostX){leftmostX=stock.transform.position.x;rackZ=stock.transform.position.z;}
+        Record("New preview starts at the leftmost stock wall", Mathf.Abs(stockOrigin.x-leftmostX)<.01f && Mathf.Abs(stockOrigin.z-rackZ)<.01f);
         Call(p1, "MoveWallPreview", Vector3.forward);
-        Record("Preview moves straight forward without rotating", Vector3.Distance(p1.ghostWall.transform.position, stockOrigin + Vector3.forward * p1.moveDistance) < .01f);
+        Record("First move brings the preview onto the board grid", (bool)Call(p1, "IsValidPosition"));
+        Vector3 gridOrigin = p1.ghostWall.transform.position;
+        Call(p1, "MoveWallPreview", Vector3.forward);
+        Record("Preview moves straight forward without rotating", Vector3.Distance(p1.ghostWall.transform.position, gridOrigin + Vector3.forward * p1.moveDistance) < .01f);
 
         Record("Owner sees preview and opponent cannot", (gm.cameraP1.cullingMask & (1 << p1.ghostWall.layer)) != 0 && (gm.cameraP2.cullingMask & (1 << p1.ghostWall.layer)) == 0);
         Record("P2 preview is also private", (gm.cameraP2.cullingMask & (1 << p2.ghostWall.layer)) != 0 && (gm.cameraP1.cullingMask & (1 << p2.ghostWall.layer)) == 0);
@@ -480,7 +486,7 @@ public class QuoridorRuntimeQA : MonoBehaviour
         p2.TryMoveToCell(4, 6);
         yield return new WaitForSeconds(.5f);
         Call(p1, "ToggleMode");
-        Record("Pawn move clears draft and next Tab starts near pawn", p1.ghostWall.transform.position != draftPosition && Mathf.Abs(p1.ghostWall.transform.position.z-p1.LogicalPosition.z)<=6.01f);
+        Record("Pawn move clears draft and next Tab starts from the stock rack", p1.ghostWall.transform.position != draftPosition && Mathf.Abs(p1.ghostWall.transform.position.z)>54f);
         p1.ghostWall.transform.SetPositionAndRotation(draftPosition,draftRotation);
         Call(p1, "PlaceWall");
         Record("Restored draft places exactly one wall", p1.remainingWalls == 9 && !p1.ghostWall.activeSelf && gm.currentTurn == GameManager.TurnState.Player2);

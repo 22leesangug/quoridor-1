@@ -744,7 +744,7 @@ public class PlayerMovement : MonoBehaviour
     {
         if (stockWalls.Count > 0)
         {
-            GameObject wallToRemove = selectedStockWall != null ? selectedStockWall : stockWalls[0];
+            GameObject wallToRemove = selectedStockWall != null ? selectedStockWall : LeftmostStockWall();
             stockWalls.Remove(wallToRemove);
             RestoreStockLayers();
             selectedStockWall = null;
@@ -769,10 +769,11 @@ public class PlayerMovement : MonoBehaviour
 
             if (!hasWallDraft)
             {
-                selectedStockWall = stockWalls.Count > 0 ? stockWalls[0] : null;
+                // 내 쪽에서 보아 가장 왼쪽에 남은 재고 벽을 집어 든다: 미리보기는 그 벽이 서 있던 자리에서 출발하고,
+                // 처음 움직일 때 판의 가장 가까운 벽 자리로 들어온다 (MoveWallPreview 가 판 안으로 맞춘다)
+                selectedStockWall = LeftmostStockWall();
                 if (selectedStockWall == null) { isWallMode = false; ghostWall.SetActive(false); return; }
-                Vector3 front = LogicalPosition + Vector3.forward * (playerNumber == 1 ? 6f : -6f);
-                ghostWall.transform.SetPositionAndRotation(SnapWallPosition(front), Quaternion.Euler(90, 90, 0));
+                ghostWall.transform.SetPositionAndRotation(selectedStockWall.transform.position, selectedStockWall.transform.rotation);
                 GroundWall(ghostWall.transform);
                 int oppositeLayer = LayerMask.NameToLayer(playerNumber == 1 ? "PreviewP2" : "PreviewP1");
                 foreach (Transform part in selectedStockWall.GetComponentsInChildren<Transform>(true))
@@ -818,6 +819,28 @@ public class PlayerMovement : MonoBehaviour
         if (other != null) other.cullingMask &= ~(1 << ownLayer);
         foreach (var renderer in ghostWall.GetComponentsInChildren<Renderer>(true))
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
+    // 자기 자리에서 보았을 때 가장 왼쪽에 남아 있는 재고 벽.
+    // Player 1 은 x 가 작은 쪽이 왼쪽이고, 맞은편에서 보는 Player 2 는 x 가 큰 쪽이 왼쪽이다.
+    GameObject LeftmostStockWall()
+    {
+        GameObject best = null;
+        foreach (GameObject stock in stockWalls)
+        {
+            if (stock == null) continue;
+            if (best == null) { best = stock; continue; }
+            float x = stock.transform.position.x, bestX = best.transform.position.x;
+            if (playerNumber == 1 ? x < bestX : x > bestX) best = stock;
+        }
+        return best;
+    }
+
+    // 미리보기가 아직 재고 자리(판 밖)에 있는가
+    bool PreviewIsOnRack()
+    {
+        Vector3 p = ghostWall.transform.position;
+        return Mathf.Abs(p.z) > QuoridorBoard.BoardHalf || Mathf.Abs(p.x) > QuoridorBoard.BoardHalf;
     }
 
     void RestoreStockLayers()
@@ -974,6 +997,7 @@ public class PlayerMovement : MonoBehaviour
     void UpdateGhostWallColor()
     {
         if (ghostRenderer == null) return;
+        if (PreviewIsOnRack()) { ghostRenderer.sharedMaterial = blueTransparent; return; } // 아직 집어 들기만 한 상태
         bool physicallyValid = IsValidPosition();
         bool pathValid = physicallyValid && !DoesWallBlockPath();
         ghostRenderer.sharedMaterial = (physicallyValid && pathValid) ? blueTransparent : redTransparent;
