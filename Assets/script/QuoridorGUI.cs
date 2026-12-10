@@ -56,6 +56,9 @@ public static class QuoridorGUI
         Small = new GUIStyle(GUI.skin.label) { font = font, fontSize = 17, wordWrap = true };
         Small.normal.textColor = MutedColor;
 
+        // 한글 글꼴은 줄 높이가 글자 크기보다 커서, 칸 높이에 딱 맞추면 글자 아래쪽이 잘린다. 칸을 넘어도 끝까지 그린다.
+        Title.clipping = Heading.clipping = Text.clipping = Small.clipping = TextClipping.Overflow;
+
         Button = BevelStyle(font, 22, FaceColor);
         SmallButton = BevelStyle(font, 18, FaceColor);
         PrimaryButton = BevelStyle(font, 24, PrimaryFaceColor);
@@ -229,6 +232,15 @@ public static class QuoridorGUI
         float h = style.CalcHeight(new GUIContent(text), width);
         Label(new Rect(x, y, width, h), text, style, color);
         return h;
+    }
+
+    // Paragraph 와 같지만 draw 가 false 면 그리지 않고 높이만 잰다 (스크롤 영역의 전체 높이를 미리 구할 때)
+    public static float Paragraph(bool draw, float x, float y, float width, string text, GUIStyle style, Color color)
+    {
+        if (string.IsNullOrEmpty(text)) return 0f;
+        if (draw) return Paragraph(x, y, width, text, style, color);
+        Ensure();
+        return style.CalcHeight(new GUIContent(text), width);
     }
 
     // 가로 막대 (비율 0~1)

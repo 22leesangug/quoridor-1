@@ -215,8 +215,8 @@ public class CoachOverviewUI : MonoBehaviour
         }
         y += 56f;
 
-        if (draw) GUI.Label(new Rect(0f, y, w, 30f), "판정 분포", QuoridorGUI.Heading);
-        y += 36f;
+        if (draw) GUI.Label(new Rect(0f, y, w, 36f), "판정 분포", QuoridorGUI.Heading);
+        y += 44f;
         for (int v = 0; v < 7; v++)
         {
             if (draw)
@@ -230,8 +230,8 @@ public class CoachOverviewUI : MonoBehaviour
         }
         y += 18f;
 
-        if (draw) GUI.Label(new Rect(0f, y, w, 30f), "반복되는 약점", QuoridorGUI.Heading);
-        y += 38f;
+        if (draw) GUI.Label(new Rect(0f, y, w, 36f), "반복되는 약점", QuoridorGUI.Heading);
+        y += 44f;
         if (total.weaknesses.Count == 0)
         {
             if (draw) QuoridorGUI.Label(new Rect(0f, y, w, 28f), "뚜렷한 약점이 없습니다.", QuoridorGUI.Text, QuoridorGUI.GoodColor);
@@ -245,9 +245,8 @@ public class CoachOverviewUI : MonoBehaviour
                 QuoridorGUI.Label(new Rect(0f, y, w, 28f), "손해 " + s.loss.ToString("0.#") + "칸 (" + Mathf.RoundToInt(s.share * 100f) + "%)",
                     QuoridorGUI.Small, QuoridorGUI.MutedColor, TextAnchor.UpperRight);
             }
-            y += 30f;
-            if (draw) QuoridorGUI.Label(new Rect(0f, y, w, 26f), "조언: " + s.advice, QuoridorGUI.Small, QuoridorGUI.AccentColor);
-            y += 30f;
+            y += 32f;
+            y += QuoridorGUI.Paragraph(draw, 0f, y, w, "조언: " + s.advice, QuoridorGUI.Small, QuoridorGUI.AccentColor) + 8f;
 
             float bx = 0f;
             foreach (CoachDecision d in s.examples)
@@ -261,8 +260,8 @@ public class CoachOverviewUI : MonoBehaviour
             y += 54f;
         }
 
-        if (draw) GUI.Label(new Rect(0f, y, w, 30f), "구간별 평균 손해", QuoridorGUI.Heading);
-        y += 36f;
+        if (draw) GUI.Label(new Rect(0f, y, w, 36f), "구간별 평균 손해", QuoridorGUI.Heading);
+        y += 44f;
         foreach (CoachPhaseStat phase in total.phases)
         {
             if (draw)
@@ -278,13 +277,10 @@ public class CoachOverviewUI : MonoBehaviour
 
         if (total.strengths.Count > 0)
         {
-            if (draw) GUI.Label(new Rect(0f, y, w, 30f), "잘한 점", QuoridorGUI.Heading);
-            y += 36f;
+            if (draw) GUI.Label(new Rect(0f, y, w, 36f), "잘한 점", QuoridorGUI.Heading);
+            y += 44f;
             foreach (string s in total.strengths)
-            {
-                if (draw) QuoridorGUI.Label(new Rect(0f, y, w, 26f), "· " + s, QuoridorGUI.Small, QuoridorGUI.GoodColor);
-                y += 28f;
-            }
+                y += QuoridorGUI.Paragraph(draw, 0f, y, w, "· " + s, QuoridorGUI.Small, QuoridorGUI.GoodColor) + 4f;
         }
         return y + 10f;
     }
@@ -292,8 +288,8 @@ public class CoachOverviewUI : MonoBehaviour
     // 오른쪽: 게임별 정확도 (최근 순). 누르면 그 게임의 복기 화면으로 간다.
     float RightColumn(float y, float w, bool draw)
     {
-        if (draw) GUI.Label(new Rect(0f, y, w, 30f), "게임별 정확도", QuoridorGUI.Heading);
-        y += 38f;
+        if (draw) GUI.Label(new Rect(0f, y, w, 36f), "게임별 정확도", QuoridorGUI.Heading);
+        y += 44f;
 
         foreach (Entry e in entries)
         {

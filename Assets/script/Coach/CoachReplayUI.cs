@@ -76,7 +76,7 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
     // API 설명 (수마다 한 번 받아 둔다)
     private readonly Dictionary<int, string> llmText = new Dictionary<int, string>();
     private int llmWaitingTurn = -1;
-    private string llmError = "";
+    private readonly HashSet<int> llmFailed = new HashSet<int>(); // 설명을 받지 못한 턴 (다시 묻지 않는다)
 
     public QuoridorBoard Board { get { return aiBoard; } }
 
@@ -301,12 +301,11 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
     {
         int turn = d.turnIndex;
         llmWaitingTurn = turn;
-        llmError = "";
         StartCoroutine(QuoridorHintLLM.Ask(CoachPrompt, FactsFor(d), 320, text =>
         {
             if (llmWaitingTurn == turn) llmWaitingTurn = -1;
             if (!string.IsNullOrEmpty(text)) llmText[turn] = text;
-            else llmError = QuoridorHintLLM.LastError;
+            else llmFailed.Add(turn);
         }));
     }
 
@@ -380,8 +379,7 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
         string summary = report.decisions == 0
             ? "평가할 수가 없습니다"
             : "정확도 " + Mathf.RoundToInt(report.avgAccuracy) + "%   ·   실수 " + report.verdictCounts[5] + "   블런더 " + report.verdictCounts[6];
-        GUI.Label(new Rect(x, y, w, 30f), summary, QuoridorGUI.Heading);
-        y += 38f;
+        y += QuoridorGUI.Paragraph(x, y, w, summary, QuoridorGUI.Heading, QuoridorGUI.TextColor) + 8f;
 
         float bw = (w - 16f) / 3f;
         if (GUI.Button(new Rect(x, y, bw, 46f), "◀ 실수", QuoridorGUI.SmallButton)) JumpToMistake(-1);
@@ -428,10 +426,23 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
         y += QuoridorGUI.Paragraph(x, y, w, d.situation, QuoridorGUI.Small, QuoridorGUI.MutedColor) + 8f;
         y += QuoridorGUI.Paragraph(x, y, w, d.reasoning, QuoridorGUI.Text, QuoridorGUI.TextColor) + 8f;
 
+        // 설명은 한 곳에만 보여 준다. 실수한 수(부정확·실수·블런더)는 API 키가 있으면 AI 코치의 설명을 자동으로 받아
+        // 계산으로 만든 설명 자리에 바꿔 넣는다. 키가 없거나 받지 못하면 계산으로 만든 설명이 그대로 남는다.
+        bool wantsAI = d.verdict >= 4 && QuoridorHintLLM.HasApiKey;
+        if (wantsAI && !llmText.ContainsKey(d.turnIndex) && !llmFailed.Contains(d.turnIndex) && llmWaitingTurn < 0) AskLLM(d);
+
         string verdictText;
-        if (llmText.TryGetValue(d.turnIndex, out verdictText)) { }
-        else verdictText = d.justification;
-        y += QuoridorGUI.Paragraph(x, y, w, verdictText, QuoridorGUI.Text, Color.white) + 12f;
+        bool fromAI = llmText.TryGetValue(d.turnIndex, out verdictText);
+        if (!fromAI) verdictText = d.justification;
+        if (fromAI)
+        {
+            QuoridorGUI.Label(new Rect(x, y, w, 24f), "AI 코치의 설명", QuoridorGUI.Small, QuoridorGUI.AccentColor);
+            y += 28f;
+        }
+        y += QuoridorGUI.Paragraph(x, y, w, verdictText, QuoridorGUI.Text, QuoridorGUI.TextColor) + 8f;
+        if (wantsAI && llmWaitingTurn == d.turnIndex)
+            y += QuoridorGUI.Paragraph(x, y, w, "AI 코치가 더 자세한 설명을 쓰는 중...", QuoridorGUI.Small, QuoridorGUI.MutedColor) + 4f;
+        y += 4f;
 
         if (!d.isBest)
             y += QuoridorGUI.Paragraph(x, y, w, "코치의 최선: " + d.bestLabel + " (노란 표시)", QuoridorGUI.Text, BestMoveColor) + 6f;
@@ -460,16 +471,6 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
             y += 10f;
         }
 
-        // API 키가 있으면 사람 말로 풀어 달라고 할 수 있다
-        if (QuoridorHintLLM.HasApiKey && !llmText.ContainsKey(d.turnIndex))
-        {
-            bool waiting = llmWaitingTurn == d.turnIndex;
-            GUI.enabled = llmWaitingTurn < 0;
-            if (GUI.Button(new Rect(x, y, w, 44f), waiting ? "AI가 설명을 쓰는 중..." : "AI에게 설명 듣기", QuoridorGUI.SmallButton)) AskLLM(d);
-            GUI.enabled = true;
-            y += 50f;
-            if (llmError.Length > 0) QuoridorGUI.Paragraph(x, y, w, llmError, QuoridorGUI.Small, QuoridorGUI.WarnColor);
-        }
     }
 
     void EnsureReport()
@@ -485,11 +486,11 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
     // ---------------------------------------------------------
     void DrawReport(float vw)
     {
-        QuoridorGUI.Fill(new Rect(0f, 0f, vw, QuoridorGUI.RefHeight), QuoridorGUI.DimColor);
+        QuoridorGUI.Dim(vw);
 
         float w = Mathf.Min(1240f, vw - 40f), h = 960f;
         Rect r = new Rect((vw - w) / 2f, (QuoridorGUI.RefHeight - h) / 2f, w, h);
-        QuoridorGUI.Fill(r, QuoridorGUI.PanelColor);
+        QuoridorGUI.Window(r); // 다른 창과 같은 틀
 
         float x = r.x + 36f, y = r.y + 26f, cw = r.width - 72f;
 
@@ -549,8 +550,8 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
         else if (!aiFinished) sub += "\n강화학습 AI의 선택을 확인하는 중...";
         y += QuoridorGUI.Paragraph(x, y, leftW, sub, QuoridorGUI.Small, QuoridorGUI.MutedColor) + 18f;
 
-        GUI.Label(new Rect(x, y, leftW, 30f), "판정 분포", QuoridorGUI.Heading);
-        y += 36f;
+        GUI.Label(new Rect(x, y, leftW, 36f), "판정 분포", QuoridorGUI.Heading);
+        y += 42f;
         for (int v = 0; v < 7; v++)
         {
             int count = report.verdictCounts[v];
@@ -561,8 +562,8 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
         }
         y += 16f;
 
-        GUI.Label(new Rect(x, y, leftW, 30f), "구간별 평균 손해", QuoridorGUI.Heading);
-        y += 36f;
+        GUI.Label(new Rect(x, y, leftW, 36f), "구간별 평균 손해", QuoridorGUI.Heading);
+        y += 42f;
         foreach (CoachPhaseStat phase in report.phases)
         {
             string line = phase.decisions == 0
@@ -575,13 +576,10 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
 
         if (report.strengths.Count > 0)
         {
-            GUI.Label(new Rect(x, y, leftW, 30f), "잘한 점", QuoridorGUI.Heading);
-            y += 36f;
+            GUI.Label(new Rect(x, y, leftW, 36f), "잘한 점", QuoridorGUI.Heading);
+            y += 42f;
             foreach (string s in report.strengths)
-            {
-                QuoridorGUI.Label(new Rect(x, y, leftW, 26f), "· " + s, QuoridorGUI.Small, QuoridorGUI.GoodColor);
-                y += 28f;
-            }
+                y += QuoridorGUI.Paragraph(x, y, leftW, "· " + s, QuoridorGUI.Small, QuoridorGUI.GoodColor) + 4f;
         }
 
         // ---- 오른쪽: 약점과 다시 볼 수 ----
@@ -599,8 +597,8 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
     // draw = false 면 높이만 계산한다
     float RightColumn(float x, float y, float w, bool draw)
     {
-        if (draw) GUI.Label(new Rect(x, y, w, 30f), "약점 Top " + Mathf.Max(1, report.weaknesses.Count), QuoridorGUI.Heading);
-        y += 38f;
+        if (draw) GUI.Label(new Rect(x, y, w, 36f), "약점 Top " + Mathf.Max(1, report.weaknesses.Count), QuoridorGUI.Heading);
+        y += 44f;
 
         if (report.weaknesses.Count == 0)
         {
@@ -616,9 +614,8 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
                 QuoridorGUI.Label(new Rect(x, y, w, 28f), "손해 " + s.loss.ToString("0.#") + "칸 (" + Mathf.RoundToInt(s.share * 100f) + "%)",
                     QuoridorGUI.Small, QuoridorGUI.MutedColor, TextAnchor.UpperRight);
             }
-            y += 30f;
-            if (draw) QuoridorGUI.Label(new Rect(x, y, w, 26f), "조언: " + s.advice, QuoridorGUI.Small, QuoridorGUI.AccentColor);
-            y += 30f;
+            y += 32f;
+            y += QuoridorGUI.Paragraph(draw, x, y, w, "조언: " + s.advice, QuoridorGUI.Small, QuoridorGUI.AccentColor) + 8f;
 
             float bx = x;
             foreach (CoachDecision d in s.examples)
@@ -629,8 +626,8 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
             y += 54f;
         }
 
-        if (draw) GUI.Label(new Rect(x, y, w, 30f), "다시 볼 수", QuoridorGUI.Heading);
-        y += 38f;
+        if (draw) GUI.Label(new Rect(x, y, w, 36f), "다시 볼 수", QuoridorGUI.Heading);
+        y += 44f;
 
         if (report.worst.Count == 0)
         {
@@ -645,7 +642,7 @@ public class CoachReplayUI : MonoBehaviour, IQuoridorAgentHost
                 QuoridorGUI.Fill(new Rect(x, y, w, 76f), QuoridorGUI.PanelLightColor);
                 QuoridorGUI.Label(new Rect(x + 12f, y + 6f, 60f, 30f), CoachEngine.VerdictSymbol(d.verdict), QuoridorGUI.Heading, VerdictColors[d.verdict]);
                 QuoridorGUI.Label(new Rect(x + 64f, y + 8f, w - 200f, 28f), d.turnNumber + "턴 · " + d.takenLabel, QuoridorGUI.Text, Color.white);
-                QuoridorGUI.Label(new Rect(x + 64f, y + 40f, w - 200f, 26f), "최선: " + d.bestLabel + "  (−" + d.loss.ToString("0.#") + "칸)", QuoridorGUI.Small, QuoridorGUI.MutedColor);
+                QuoridorGUI.Label(new Rect(x + 64f, y + 40f, w - 200f, 26f), "최선: " + d.bestLabel + "  (-" + d.loss.ToString("0.#") + "칸)", QuoridorGUI.Small, QuoridorGUI.MutedColor);
                 if (GUI.Button(new Rect(x + w - 124f, y + 16f, 112f, 44f), "보기", QuoridorGUI.SmallButton)) GoTo(d);
             }
             y += 84f;
