@@ -8,7 +8,8 @@ using UnityEngine;
 // 명령줄: Unity -projectPath <프로젝트> -executeMethod QuoridorPreview.CapturePVE
 // 결과: <프로젝트>/Logs/preview-pve.png, preview-pvp.png
 // 에디터가 켜져 있는 동안 <프로젝트>/Logs/preview.request 파일에 PVE 또는 PVP 라고 적으면 같은 일을 한다.
-// 그 밖에 MENU / RULE / RECORD / ONLINE / LOBBY / COACH (메인 메뉴와 그 위의 창), RESULT (게임 종료 창), HINT (추천 벽과 놓인 벽) 도 된다.
+// 그 밖에 MENU / RULE / RECORD / ONLINE / LOBBY / COACH (메인 메뉴와 그 위의 창), RESULT (게임 종료 창), HINT (추천 벽과 놓인 벽),
+// WALL (벽 모드를 막 켠 화면), REPORT / REVIEW (가장 최근 기록의 AI 코치 리포트 / 복기 패널) 도 된다.
 [InitializeOnLoad]
 public static class QuoridorPreview
 {
@@ -51,7 +52,7 @@ public static class QuoridorPreview
 
     static bool IsMenuMode(string mode)
     {
-        return mode == "MENU" || mode == "RULE" || mode == "RECORD" || mode == "ONLINE" || mode == "LOBBY" || mode == "COACH";
+        return mode == "MENU" || mode == "RULE" || mode == "RECORD" || mode == "ONLINE" || mode == "LOBBY" || mode == "COACH" || mode == "REPORT" || mode == "REVIEW";
     }
 
     [MenuItem("Quoridor/QA/Preview Game (PVE)")]
@@ -106,6 +107,28 @@ public static class QuoridorPreview
         else if (mode == "LOBBY") { OnlineLobbyUI.OpenFromMenu(); OnlineClient.Instance.Connect("localhost", "미리보기"); } // 서버가 켜져 있어야 한다
         else if (mode == "COACH") { MenuPagesUI.Open(MenuPagesUI.Page.Record); CoachOverviewUI.OpenFromMenu(null); }
         else if (mode == "RESULT") GameManager.Instance.EndGame("Player 1", "미리보기");
+        else if (mode == "WALL")
+        {
+            PlayerMovement p1 = GameManager.Instance.player1.GetComponent<PlayerMovement>();
+            typeof(PlayerMovement).GetMethod("ToggleMode", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(p1, null);
+        }
+        else if (mode == "REPORT" || mode == "REVIEW")
+        {
+            // 가장 최근의 충분히 긴 기록을 AI 코치와 함께 연다 (AI 코칭 옵션은 건드리지 않고 코치 화면만 붙인다)
+            foreach (GameRecord r in GameRecords.Load())
+            {
+                if (r.turnCount < 12 || !ReplayStorage.Exists(r.gameId)) continue;
+                ReplayData data = ReplayStorage.Load(r.gameId);
+                if (data == null) continue;
+                ReplaySession.Begin(data);
+                ReplaySession.AutoPlay = false;
+                if (mode == "REPORT") CoachReplayUI.OpenReportOnStart = true;
+                else ReplaySession.PrepareSeek(Mathf.Min(r.turnCount, 11));
+                UnityEngine.SceneManagement.SceneManager.sceneLoaded += AttachCoach;
+                UnityEngine.SceneManagement.SceneManager.LoadScene("SampleScene");
+                break;
+            }
+        }
         else if (mode == "HINT")
         {
             // 실제 벽 하나를 놓고, 그 옆에 추천 벽 표시를 띄워 높이를 비교한다
@@ -115,6 +138,13 @@ public static class QuoridorPreview
             new QuoridorBoardMarker("Preview hint", new Color(1f, 0.85f, 0.2f, 0.75f))
                 .Show(new QuoridorAI.QuoridorBoard(), 0, QuoridorAI.QuoridorBoard.EncodeWall(true, 5, 3));
         }
+    }
+
+    static void AttachCoach(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode loadMode)
+    {
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= AttachCoach;
+        GameManager gm = GameManager.Instance;
+        if (gm != null && gm.GetComponent<CoachReplayUI>() == null) gm.gameObject.AddComponent<CoachReplayUI>();
     }
 
     class Shooter : MonoBehaviour
@@ -130,9 +160,10 @@ public static class QuoridorPreview
             if (!prepared && waited >= 1.2f)
             {
                 prepared = true;
+                if (mode == "REPORT" || mode == "REVIEW") DontDestroyOnLoad(gameObject); // 씬을 넘어가서 찍는다
                 Prepare(mode);
             }
-            if (done || waited < (mode == "LOBBY" ? 7f : 3f)) return;
+            if (done || waited < (mode == "LOBBY" ? 7f : (mode == "REPORT" || mode == "REVIEW") ? 14f : 3f)) return;
             done = true;
             ScreenCapture.CaptureScreenshot(file);
             Debug.Log("[Preview] 스크린샷 저장: " + file);
