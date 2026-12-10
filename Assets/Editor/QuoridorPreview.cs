@@ -8,6 +8,7 @@ using UnityEngine;
 // 명령줄: Unity -projectPath <프로젝트> -executeMethod QuoridorPreview.CapturePVE
 // 결과: <프로젝트>/Logs/preview-pve.png, preview-pvp.png
 // 에디터가 켜져 있는 동안 <프로젝트>/Logs/preview.request 파일에 PVE 또는 PVP 라고 적으면 같은 일을 한다.
+// 그 밖에 MENU / RULE / RECORD / ONLINE / LOBBY / COACH (메인 메뉴와 그 위의 창), RESULT (게임 종료 창), HINT (추천 벽과 놓인 벽) 도 된다.
 [InitializeOnLoad]
 public static class QuoridorPreview
 {
@@ -41,11 +42,17 @@ public static class QuoridorPreview
         string mode = File.ReadAllText(request).Trim().ToUpperInvariant();
         File.Delete(request);
         started = true;
-        Begin(mode == "PVP" ? "PVP" : "PVE");
+        Begin(mode.Length == 0 ? "PVE" : mode);
     }
 
     const string ModeKey = "QuoridorPreview.Mode";
     const string GameScenePath = "Assets/Scenes/SampleScene.unity";
+    const string MenuScenePath = "Assets/이상욱/Scenes/MainUI.unity";
+
+    static bool IsMenuMode(string mode)
+    {
+        return mode == "MENU" || mode == "RULE" || mode == "RECORD" || mode == "ONLINE" || mode == "LOBBY" || mode == "COACH";
+    }
 
     [MenuItem("Quoridor/QA/Preview Game (PVE)")]
     public static void CapturePVE() { Begin("PVE"); }
@@ -63,7 +70,7 @@ public static class QuoridorPreview
             return;
         }
         SessionState.SetString(ModeKey, mode);
-        EditorSceneManager.OpenScene(GameScenePath);
+        EditorSceneManager.OpenScene(IsMenuMode(mode) ? MenuScenePath : GameScenePath);
         EditorApplication.EnterPlaymode();
     }
 
@@ -73,7 +80,8 @@ public static class QuoridorPreview
     {
         string mode = SessionState.GetString(ModeKey, "");
         if (mode.Length == 0) return;
-        GameManager.SelectMode = mode == "PVE" ? GameManager.GameMode.PVE : GameManager.GameMode.PVP;
+        if (IsMenuMode(mode)) return;
+        GameManager.SelectMode = mode == "PVP" ? GameManager.GameMode.PVP : GameManager.GameMode.PVE;
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -84,19 +92,47 @@ public static class QuoridorPreview
         SessionState.EraseString(ModeKey);
 
         GameObject go = new GameObject("Preview capture");
-        go.AddComponent<Shooter>().file = Path.Combine(Directory.GetCurrentDirectory(), "Logs", "preview-" + mode.ToLowerInvariant() + ".png");
+        Shooter shooter = go.AddComponent<Shooter>();
+        shooter.mode = mode;
+        shooter.file = Path.Combine(Directory.GetCurrentDirectory(), "Logs", "preview-" + mode.ToLowerInvariant() + ".png");
+    }
+
+    // 찍기 전에 화면을 그 상태로 만든다
+    static void Prepare(string mode)
+    {
+        if (mode == "RULE") MenuPagesUI.Open(MenuPagesUI.Page.Rule);
+        else if (mode == "RECORD") MenuPagesUI.Open(MenuPagesUI.Page.Record);
+        else if (mode == "ONLINE") OnlineLobbyUI.OpenFromMenu();
+        else if (mode == "LOBBY") { OnlineLobbyUI.OpenFromMenu(); OnlineClient.Instance.Connect("localhost", "미리보기"); } // 서버가 켜져 있어야 한다
+        else if (mode == "COACH") { MenuPagesUI.Open(MenuPagesUI.Page.Record); CoachOverviewUI.OpenFromMenu(null); }
+        else if (mode == "RESULT") GameManager.Instance.EndGame("Player 1", "미리보기");
+        else if (mode == "HINT")
+        {
+            // 실제 벽 하나를 놓고, 그 옆에 추천 벽 표시를 띄워 높이를 비교한다
+            GameManager gm = GameManager.Instance;
+            Transform mover = gm.currentTurn == GameManager.TurnState.Player1 ? gm.player1 : gm.player2;
+            mover.GetComponent<PlayerMovement>().ApplyNetworkAction(QuoridorAI.QuoridorBoard.EncodeWall(true, 2, 3));
+            new QuoridorBoardMarker("Preview hint", new Color(1f, 0.85f, 0.2f, 0.75f))
+                .Show(new QuoridorAI.QuoridorBoard(), 0, QuoridorAI.QuoridorBoard.EncodeWall(true, 5, 3));
+        }
     }
 
     class Shooter : MonoBehaviour
     {
         public string file;
+        public string mode;
         float waited;
-        bool done;
+        bool done, prepared;
 
         void Update()
         {
             waited += Time.unscaledDeltaTime;
-            if (done || waited < 2.5f) return;
+            if (!prepared && waited >= 1.2f)
+            {
+                prepared = true;
+                Prepare(mode);
+            }
+            if (done || waited < (mode == "LOBBY" ? 7f : 3f)) return;
             done = true;
             ScreenCapture.CaptureScreenshot(file);
             Debug.Log("[Preview] 스크린샷 저장: " + file);
