@@ -60,7 +60,7 @@ public class RuleUIManager : MonoBehaviour
             body =
                 "• Player 1 : W A S D        • Player 2 : 방향키 (PVE에서는 AI가 조종)\n" +
                 "• Tab : 말 이동 모드와 벽 설치 모드를 전환합니다.\n" +
-                "• 벽 설치 모드 : 이동 키를 누르면 벽이 그 방향 축으로 회전하고, 같은 축의 키를 다시 누르면 한 칸 이동합니다. Space 키로 설치합니다.\n" +
+                "• 벽 설치 모드 : 이동 키로 한 칸 이동, R 키로 회전, Space 키로 설치합니다. 벽은 판 안에서만 이동합니다.\n" +
                 "• ESC : 메뉴 (계속하기 / 항복 / 다시 시작 / 메인 화면으로)\n\n" +
                 "• 플레이어마다 제한 시간이 있고, 자기 차례일 때만 시간이 줄어듭니다. 시간이 0이 되면 패배합니다.\n" +
                 "• 제한 시간, 선공, AI 난이도는 메인 화면의 Setting에서 바꿀 수 있습니다."
@@ -71,7 +71,42 @@ public class RuleUIManager : MonoBehaviour
 
     void Start()
     {
+        foreach (var page in pages)
+        {
+            page.body = page.body.Replace("이동 키로 회전·이동", "이동 키로 이동, R로 회전")
+                .Replace("이동 키를 누르면 벽이 그 방향 축으로 회전하고, 같은 축의 키를 다시 누르면 한 칸 이동합니다.", "이동 키로 한 칸 이동하고, R 키로 회전합니다.");
+        }
+        AlignRuleText();
         ShowPage(0);
+    }
+
+    void AlignRuleText()
+    {
+        foreach(var title in FindObjectsOfType<TMPro.TMP_Text>())
+        {
+            if(title.name!="Title")continue;
+            var rect=title.rectTransform;
+            rect.anchorMin=rect.anchorMax=rect.pivot=new Vector2(.5f,1);
+            rect.anchoredPosition=new Vector2(0,-36);rect.sizeDelta=new Vector2(1400,90);
+            title.alignment=TMPro.TextAlignmentOptions.Center;title.fontSize=48;
+            title.enableAutoSizing=true;title.fontSizeMin=32;title.fontSizeMax=48;
+        }
+        if(pageTitleText!=null)
+        {
+            var rect=pageTitleText.rectTransform;
+            rect.anchorMin=rect.anchorMax=rect.pivot=new Vector2(.5f,1);
+            rect.anchoredPosition=new Vector2(0,-30);rect.sizeDelta=new Vector2(1300,70);
+            pageTitleText.alignment=TextAnchor.MiddleCenter;
+        }
+        if(bodyText!=null)
+        {
+            var rect=bodyText.rectTransform;
+            rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;
+            rect.offsetMin=new Vector2(50,85);rect.offsetMax=new Vector2(-50,-130);
+            bodyText.alignment=TextAnchor.UpperLeft;bodyText.lineSpacing=1.15f;
+            bodyText.resizeTextForBestFit=true;bodyText.resizeTextMinSize=22;bodyText.resizeTextMaxSize=30;
+            bodyText.horizontalOverflow=HorizontalWrapMode.Wrap;bodyText.verticalOverflow=VerticalWrapMode.Truncate;
+        }
     }
 
     void Update()

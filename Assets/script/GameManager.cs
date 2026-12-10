@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI; // UI 제어를 위해 필요
 using UnityEngine.SceneManagement;
 
@@ -255,7 +255,7 @@ public class GameManager : MonoBehaviour
         if (camera == null) return;
         // Oblique orthographic view shows piece height without trapezoidal distortion.
         camera.orthographic = true;
-        camera.transform.rotation = Quaternion.Euler(55f, heading, 0f);
+        camera.transform.rotation = Quaternion.Euler(48f, heading, 0f);
         Quaternion inverse = Quaternion.Inverse(camera.transform.rotation);
         Vector3 projectedExtents = Vector3.zero;
         for (int x = -1; x <= 1; x += 2)
