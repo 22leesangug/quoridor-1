@@ -34,10 +34,14 @@ namespace QuoridorTests
         public NetRoom Room;
         Task reader;
 
+        // 실제로 떠 있는 서버를 시험할 때의 주소 (예: ws://100.123.46.106:5300/ws). 비어 있으면 테스트가 띄운 로컬 서버를 쓴다.
+        public static string RemoteUrl = "";
+
         public static async Task<TestClient> Connect(int port, string name)
         {
             TestClient c = new TestClient();
-            await c.socket.ConnectAsync(new Uri("ws://localhost:" + port + Net.WebSocketPath), CancellationToken.None);
+            string url = RemoteUrl.Length > 0 ? RemoteUrl : "ws://localhost:" + port + Net.WebSocketPath;
+            await c.socket.ConnectAsync(new Uri(url), CancellationToken.None);
             c.reader = c.ReadLoop();
             await c.Send(new NetMessage(Net.Hello) { name = name });
             c.Name = (await c.Wait(Net.Welcome)).name;

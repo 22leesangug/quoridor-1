@@ -45,6 +45,17 @@ namespace QuoridorTests
         }
 
         // Host creates, guest joins, host starts. Returns after both have the match.
+        // 떠 있는 서버를 상대로: 시계나 서버 내부에 손대지 않는 시험만 돌린다
+        public static async Task RunRemote(TestLog log)
+        {
+            await Lobby(log, 0);
+            await FullGame(log, 0);
+            await ResignAndRematch(log, 0);
+            await Reconnect(log, 0);
+            await Spectators(log, 0);
+            await LeaveKickChat(log, 0);
+        }
+
         static async Task<(TestClient a, TestClient b, NetMatch ma, NetMatch mb)> StartMatch(int port, string title, int first = 1, int minutes = 5)
         {
             TestClient a = await TestClient.Connect(port, "방장");
