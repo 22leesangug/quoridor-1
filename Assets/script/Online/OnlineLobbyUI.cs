@@ -15,6 +15,11 @@ public class OnlineLobbyUI : MonoBehaviour
     private bool open;
     private List<Canvas> hiddenCanvases;
     private bool buttonCloned;
+    private static OnlineLobbyUI instance;
+
+    // 메인 메뉴가 직접 "온라인 플레이" 항목을 그릴 때 쓴다
+    public static bool IsOpen { get { return instance != null && instance.open; } }
+    public static void OpenFromMenu() { if (instance != null) instance.Open(); }
 
     // 접속 화면
     private string nickname = "";
@@ -57,7 +62,10 @@ public class OnlineLobbyUI : MonoBehaviour
         address = OnlineClient.SavedUrl;
 
         // Rule 버튼 아래에 같은 모양의 버튼을 하나 더 둔다 (메뉴 글꼴에 한글이 없어 영어로 적는다)
-        buttonCloned = QuoridorGUI.CloneButton("PVPButton", new Vector2(0f, -262f), "Online Play", Open) != null;
+        // 블록 메뉴(SoftMainMenu)는 온라인 항목을 스스로 그리므로 버튼을 따로 만들지 않는다
+        instance = this;
+        if (FindObjectOfType<SoftMainMenu>() != null) buttonCloned = true;
+        else buttonCloned = QuoridorGUI.CloneButton("PVPButton", new Vector2(0f, -262f), "Online Play", Open) != null;
 
         // 게임이 끝나고 대기실로 돌아왔거나, 방에 들어가 있는 채로 메뉴에 왔으면 바로 연다
         bool inRoom = OnlineClient.Exists && OnlineClient.Instance.InRoom;
@@ -89,6 +97,7 @@ public class OnlineLobbyUI : MonoBehaviour
 
     void OnDestroy()
     {
+        if (instance == this) instance = null;
         Input.imeCompositionMode = IMECompositionMode.Auto;
     }
 
